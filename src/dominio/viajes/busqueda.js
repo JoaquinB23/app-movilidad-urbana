@@ -8,5 +8,5 @@
 export function sigueBuscando(viaje, parametros, ahora) {
   const limite = Number(parametros?.tiempoBusquedaSegundos ?? 0);
   if (!(limite > 0) || !viaje?.creadoEn) return false;
-  return ahora.getTime() - new Date(viaje.creadoEn).getTime() < limite * 1000;
+  return ahora.getTime() - new Date(viaje.actualizadoEn ?? viaje.creadoEn).getTime() < limite * 1000;
 }

@@ -16,8 +16,7 @@
 //      detección y el lock, no se reasigna. Esa revalidación decide la carrera
 //      propia de H ("la reasignación vs. el chofer que vuelve justo") en el
 //      mismo instante, con el viaje bloqueado.
-//   3. SIN_CANDIDATOS no es error fatal: el viaje conserva su chofer actual y
-//      se reintenta en el próximo ciclo.
+//   3. El viaje vuelve a solicitado. La búsqueda y aceptación continúan en el flujo de ofertas.
 //
 // El worker nunca tira el proceso: cada ciclo captura y loguea sus errores.
 
@@ -48,7 +47,6 @@ export function crearWorkerReasignacion({
     corriendo = true;
     try {
       const umbralS = Number(await repositorioAdministracion.obtenerParametro('umbral_reasignacion_s')) || 60;
-      const radioM = Number(await repositorioAdministracion.obtenerParametro('radio_busqueda_m')) || 5000;
 
       // Detección en transacción corta (SKIP LOCKED): los locks se liberan al
       // commit; la reasignación re-bloquea y revalida por su cuenta.
@@ -57,22 +55,22 @@ export function crearWorkerReasignacion({
       );
 
       let reasignados = 0;
-      for (const { viajeId, choferId, segundosSinReportar } of detectados) {
+      for (const { viajeId, choferId, asignacionId, segundosSinReportar } of detectados) {
         try {
           await reasignarViaje({
             viajeId,
             motivo: `sin_reporte_ubicacion: ${Math.round(segundosSinReportar)}s sin reportar (umbral ${umbralS}s)`,
             exigirInactividadS: umbralS,
-            radioBusquedaM: radioM,
+            asignacionEsperadaId: asignacionId,
           });
           reasignados += 1;
           logger.info?.(
             { viajeId, choferAnteriorId: choferId },
-            'Viaje reasignado por falta de reporte de ubicación.'
+            'Búsqueda reabierta por falta de reporte de ubicación.'
           );
         } catch (error) {
-          if (error?.codigo === 'SIN_CANDIDATOS' || error?.codigo === 'VIAJE_NO_REASIGNABLE') {
-            // Esperable: sin candidatos ahora, o el chofer volvió a reportar.
+          if (error?.codigo === 'VIAJE_NO_REASIGNABLE') {
+            // El reporte o un cambio de asignación ganó la carrera.
             logger.debug?.({ viajeId, codigo: error.codigo }, 'Reasignación no aplicada.');
           } else {
             logger.error?.({ viajeId, err: error }, 'Error reasignando viaje.');

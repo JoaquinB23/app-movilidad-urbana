@@ -2,7 +2,7 @@
 
 ## Estado
 
-Implementada.
+Decisión histórica. Reemplazada el 01/12/2026 por ADR-009 en lo relativo a la selección y aceptación del reemplazo.
 
 ## Fecha y participantes
 

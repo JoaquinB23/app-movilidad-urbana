@@ -4,17 +4,17 @@ import { ETIQUETAS_ESTADO, formatearPesos, pedir, seguir } from './api.js';
 import Mapa from './Mapa.jsx';
 
 const TERMINALES = new Set(['finalizado', 'cancelado_pasajero', 'cancelado_chofer', 'sin_choferes']);
-const ORIGEN = { lat: -27.4514, lng: -58.9866 };
-const DESTINO = { lat: -27.46, lng: -58.99 };
+const VACIO = { lat: '', lng: '' };
+const puntoListo = p => Number.isFinite(p?.lat) && Math.abs(p.lat) <= 90 && Number.isFinite(p.lng) && Math.abs(p.lng) <= 180;
 
 function Coordenadas({ titulo, valor, alCambiar, prefijo }) {
   return (
     <fieldset>
       <legend>{titulo}</legend>
       <input data-testid={`${prefijo}-lat`} type="number" step="0.0001" value={valor.lat}
-        onChange={(e) => alCambiar({ ...valor, lat: Number(e.target.value) })} aria-label={`${titulo} latitud`} />
+        onChange={(e) => alCambiar({ ...valor, lat: e.target.value === '' ? '' : Number(e.target.value) })} aria-label={`${titulo} latitud`} />
       <input data-testid={`${prefijo}-lng`} type="number" step="0.0001" value={valor.lng}
-        onChange={(e) => alCambiar({ ...valor, lng: Number(e.target.value) })} aria-label={`${titulo} longitud`} />
+        onChange={(e) => alCambiar({ ...valor, lng: e.target.value === '' ? '' : Number(e.target.value) })} aria-label={`${titulo} longitud`} />
     </fieldset>
   );
 }
@@ -29,8 +29,8 @@ function importeDeHistorial(viaje) {
 }
 
 export default function Pasajero({ token }) {
-  const [origen, setOrigen] = useState(ORIGEN);
-  const [destino, setDestino] = useState(DESTINO);
+  const [origen, setOrigen] = useState(VACIO);
+  const [destino, setDestino] = useState(VACIO);
   const [estimacion, setEstimacion] = useState(null);
   // Que marca el proximo click en el mapa. Tras elegir el origen pasa solo
   // al destino.
@@ -56,7 +56,7 @@ export default function Pasajero({ token }) {
     actualizarHistorial()
       .then((viajes) => {
         const activo = viajes.find((v) => !TERMINALES.has(v.estado));
-        if (activo) setViaje({ id: activo.id, estado: activo.estado });
+        if (activo) { setViaje({ id: activo.id, estado: activo.estado }); setOrigen(activo.origen); setDestino(activo.destino); }
       })
       .catch(() => setError('No se pudo cargar el historial.'));
   }, [actualizarHistorial]);
@@ -67,9 +67,10 @@ export default function Pasajero({ token }) {
     return seguir(viaje.id, token, ({ tipo, datos }) => {
       if (tipo === 'snapshot') {
         setViaje((v) => ({ ...v, estado: datos.estado }));
-        if (datos.posicionContraparte) setPosicionChofer(datos.posicionContraparte);
+        setPosicionChofer(datos.posicionContraparte ?? null);
       }
       if (tipo === 'estado' || tipo === 'reasignado') setViaje((v) => ({ ...v, estado: datos.estado }));
+      if (tipo === 'reasignado') setPosicionChofer(null);
       if (tipo === 'posicion') setPosicionChofer({ lat: datos.lat, lng: datos.lng });
     });
   }, [viaje?.id, token]);
@@ -91,6 +92,7 @@ export default function Pasajero({ token }) {
   // Cambiar un punto invalida la estimacion anterior.
   function elegirPunto(tipo, punto) {
     setEstimacion(null);
+    clavePedido.current = null;
     if (tipo === 'origen') {
       setOrigen(punto);
       setMarcando('destino');
@@ -133,35 +135,35 @@ export default function Pasajero({ token }) {
   return (
     <section className="columnas">
       <div className="tarjeta principal">
-        <h2>Pedir un viaje</h2>
-        <div className="acciones selector" role="group" aria-label="Qué marcar en el mapa">
+        <h2>{viaje && !terminado ? 'Recorrido del viaje' : 'Pedir un viaje'}</h2>
+        {(!viaje || terminado) && <div className="acciones selector" role="group" aria-label="Qué marcar en el mapa">
           <button data-testid="marcar-origen" className={marcando === 'origen' ? '' : 'secundario'}
             onClick={() => setMarcando('origen')} aria-pressed={marcando === 'origen'}>A · Origen</button>
           <button data-testid="marcar-destino" className={marcando === 'destino' ? '' : 'secundario'}
             onClick={() => setMarcando('destino')} aria-pressed={marcando === 'destino'}>B · Destino</button>
-        </div>
+        </div>}
         <p className="tenue ayuda">
           {viaje && !terminado
-            ? 'Viaje en curso: el mapa muestra al chofer.'
+            ? (viaje.estado === 'solicitado' ? 'Buscando un chofer para este recorrido.' : 'Seguí la ubicación del chofer en el mapa.')
             : `Tocá el mapa para marcar el ${marcando}. También podés arrastrar los marcadores.`}
         </p>
         <Mapa
-          origen={origen}
-          destino={destino}
+          origen={puntoListo(origen) ? origen : null}
+          destino={puntoListo(destino) ? destino : null}
           chofer={viaje && !terminado ? posicionChofer : null}
           editable={!viaje || terminado}
           alHacerClick={(punto) => elegirPunto(marcando, punto)}
           alMover={elegirPunto}
         />
-        <details className="avanzado">
+        {(!viaje || terminado) && <details className="avanzado">
           <summary>Coordenadas (avanzado)</summary>
           <Coordenadas titulo="Origen" prefijo="origen" valor={origen} alCambiar={(p) => elegirPunto('origen', p)} />
           <Coordenadas titulo="Destino" prefijo="destino" valor={destino} alCambiar={(p) => elegirPunto('destino', p)} />
-        </details>
-        <div className="acciones">
-          <button data-testid="btn-estimar" className="secundario" onClick={estimar}>Estimar</button>
-          <button data-testid="btn-pedir" onClick={pedirViaje} disabled={viaje && !terminado}>Pedir viaje</button>
-        </div>
+        </details>}
+        {(!viaje || terminado) && <div className="acciones">
+          <button data-testid="btn-estimar" className="secundario" onClick={estimar} disabled={!puntoListo(origen) || !puntoListo(destino)}>Estimar</button>
+          <button data-testid="btn-pedir" onClick={pedirViaje} disabled={!puntoListo(origen) || !puntoListo(destino)}>Pedir viaje</button>
+        </div>}
         {estimacion && (
           <p data-testid="estimacion">
             {(estimacion.distanciaMetros / 1000).toFixed(1)} km · {Math.round(estimacion.duracionSegundos / 60)} min ·{' '}
@@ -175,7 +177,7 @@ export default function Pasajero({ token }) {
         {!viaje && <p className="tenue">Todavía no pediste un viaje.</p>}
         {viaje && (
           <>
-            <p className={`estado estado-${viaje.estado}`} data-testid="estado-viaje" data-estado={viaje.estado}>
+            <p className={`estado estado-${viaje.estado}`} role="status" data-testid="estado-viaje" data-estado={viaje.estado}>
               {ETIQUETAS_ESTADO[viaje.estado] ?? viaje.estado}
             </p>
             {posicionChofer && !terminado && (
@@ -183,7 +185,7 @@ export default function Pasajero({ token }) {
                 Chofer en {posicionChofer.lat.toFixed(4)}, {posicionChofer.lng.toFixed(4)}
               </p>
             )}
-            {!terminado && <button data-testid="btn-cancelar" className="peligro" onClick={cancelar}>Cancelar viaje</button>}
+            {['solicitado', 'asignado', 'chofer_en_camino'].includes(viaje.estado) && <button data-testid="btn-cancelar" className="peligro" onClick={cancelar}>Cancelar viaje</button>}
             {viaje.estado === 'finalizado' && (
               <>
                 <p>Tarifa final: <strong data-testid="tarifa-final">{formatearPesos(datosViaje?.tarifaFinalCentavos)}</strong></p>

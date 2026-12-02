@@ -55,6 +55,8 @@ export function crearReintentarBusqueda({
       const ahora = reloj.ahora();
 
       const contactados = new Set(anteriores.map((o) => o.choferId));
+      const historial = await repos.asignaciones.listarPorViaje(viaje.id);
+      for (const asignacion of historial) contactados.add(asignacion.choferId);
       for (const { choferId } of candidatos) {
         if (contactados.has(choferId)) continue;
         const chofer = await repos.choferes.buscarPorId(choferId);

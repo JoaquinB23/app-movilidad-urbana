@@ -1,34 +1,5 @@
-// Caso de uso ÚNICO de reasignación (variante H): reasignarViaje(viajeId, motivo).
-//
-// Lo usan DOS disparadores con el mismo código:
-//   1. El worker (src/workers/reasignacion.js) cuando el chofer asignado no
-//      reporta ubicación hace más del umbral configurado.
-//   2. POST /viajes/:id/rechazar-continuar, cuando el chofer asignado rechaza
-//      continuar el viaje.
-//
-// Garantías de concurrencia (ver tests/concurrencia/):
-//   * Orden global de bloqueos: VIAJE -> CHOFER(es). Mismo orden que
-//     aceptarOferta; así worker y API no se deadlockean entre sí.
-//   * El candidato se elige con SELECT ... FOR UPDATE SKIP LOCKED: dos
-//     reasignaciones simultáneas jamás eligen el mismo chofer, y un chofer que
-//     está siendo bloqueado por otra transacción simplemente se saltea.
-//   * Dentro de la transacción se REVALIDA el umbral de inactividad (cuando se
-//     pasa `exigirInactividadS`): si el chofer volvió a reportar entre que el
-//     worker lo detectó y que tomó el lock, la reasignación se aborta. Esa es
-//     la carrera propia de H: la decide el lock del viaje, y nunca quedan dos
-//     choferes ni ninguno (índices únicos parciales de 103 como última red).
-//   * El chofer anterior queda LIBRE: su asignación se cierra (hasta = ahora,
-//     motivo_fin = motivo) en la misma transacción que abre la nueva. El índice
-//     único parcial por chofer garantiza que nunca tenga dos abiertas.
-//
-// Estados: el viaje reasignado vuelve a 'asignado' (el chofer nuevo todavía no
-// salió en camino). La tabla de transiciones de viajes no modela 'reasignar'
-// porque no cambia de módulo el estado visible más que 'chofer_en_camino' ->
-// 'asignado'; se registra el evento 'reasignar' (actor 'sistema') en
-// viajes_eventos para auditoría. Decisión documentada en ADR-005.
-
 import { ErrorDatosInvalidos } from '../viajes/errores.js';
-import { ErrorViajeNoReasignable, ErrorSinCandidatos } from './errores.js';
+import { ErrorViajeNoReasignable } from './errores.js';
 
 const ESTADOS_REASIGNABLES = Object.freeze(['asignado', 'chofer_en_camino']);
 
@@ -36,8 +7,9 @@ function validarPuertos(repositorios) {
   const requeridos = {
     viajes: ['buscarPorIdParaActualizar', 'guardar', 'registrarEvento'],
     choferes: ['buscarPorIdParaActualizar'],
-    asignaciones: ['buscarAbiertaPorViaje', 'cerrar', 'abrir'],
-    reasignacion: ['elegirCandidato', 'segundosSinReportar'],
+    asignaciones: ['buscarAbiertaPorViaje', 'cerrar'],
+    ofertas: ['listarPorViaje', 'actualizar'],
+    reasignacion: ['segundosSinReportar'],
   };
   for (const [nombre, metodos] of Object.entries(requeridos)) {
     for (const metodo of metodos) {
@@ -48,21 +20,17 @@ function validarPuertos(repositorios) {
   }
 }
 
-export function crearReasignarViaje({ transaccion, reloj, generadorId, busEventos = null }) {
+export function crearReasignarViaje({ transaccion, reloj, busEventos = null }) {
   if (typeof transaccion?.ejecutar !== 'function') {
     throw new ErrorDatosInvalidos('El puerto Transaccion es obligatorio.');
   }
   if (typeof reloj?.ahora !== 'function') {
     throw new ErrorDatosInvalidos('El puerto Reloj es obligatorio.');
   }
-  if (typeof generadorId?.nuevo !== 'function') {
-    throw new ErrorDatosInvalidos('El puerto GeneradorId es obligatorio.');
-  }
 
   // `exigirInactividadS`: solo el worker lo pasa; revalida DENTRO de la
   // transacción que el chofer siga sin reportar (SKIP LOCKED + revalidación).
-  // `radioBusquedaM`: radio para elegir candidato cerca del origen del viaje.
-  return async function reasignarViaje({ viajeId, motivo, asignacionEsperadaId, exigirInactividadS = null, radioBusquedaM = 5000 } = {}) {
+  return async function reasignarViaje({ viajeId, motivo, asignacionEsperadaId, exigirInactividadS = null } = {}) {
     if (typeof viajeId !== 'string' || viajeId.length === 0) {
       throw new ErrorDatosInvalidos('viajeId es obligatorio.');
     }
@@ -104,32 +72,16 @@ export function crearReasignarViaje({ transaccion, reloj, generadorId, busEvento
 
       const ahora = reloj.ahora();
 
-      // 4) Candidato: disponible, habilitado, sin asignación abierta, distinto
-      //    del saliente, el más cercano al origen. FOR UPDATE SKIP LOCKED.
-      const candidato = await repositorios.reasignacion.elegirCandidato({
-        origen: viaje.origen,
-        excluirChoferId: asignacion.choferId,
-        radioM: radioBusquedaM,
-      });
-      if (!candidato) throw new ErrorSinCandidatos();
-      // La consulta que eligió al candidato pudo empezar antes del commit
-      // de otro viaje. Con el chofer bloqueado, releemos su asignación.
-      if (await repositorios.asignaciones.buscarAbiertaPorChofer(candidato.id)) {
-        throw new ErrorSinCandidatos();
-      }
-
-      // 5) Cierre y apertura EN LA MISMA transacción: nunca dos choferes
-      //    (índice único por viaje) ni ninguno (o se abre la nueva o rollback).
       await repositorios.asignaciones.cerrar(asignacion.id, motivo.trim());
-      const nuevaAsignacion = await repositorios.asignaciones.abrir({
-        id: generadorId.nuevo(),
-        viajeId: viaje.id,
-        choferId: candidato.id,
-        desde: ahora,
-      });
-
+      // Liberar la oferta aceptada permite que la siguiente aceptación use el índice único.
+      const ofertas = await repositorios.ofertas.listarPorViaje(viaje.id);
+      for (const oferta of ofertas) {
+        if (oferta.estado === 'aceptada') {
+          await repositorios.ofertas.actualizar({ ...oferta, estado: 'cancelada', respondidaEn: ahora });
+        }
+      }
       const estadoAnterior = viaje.estado;
-      const viajeActualizado = { ...viaje, estado: 'asignado', actualizadoEn: ahora };
+      const viajeActualizado = { ...viaje, estado: 'solicitado', actualizadoEn: ahora };
       await repositorios.viajes.guardar(viajeActualizado);
       await repositorios.viajes.registrarEvento({
         viajeId: viaje.id,
@@ -137,7 +89,7 @@ export function crearReasignarViaje({ transaccion, reloj, generadorId, busEvento
         actorTipo: 'sistema',
         actorId: null,
         estadoAnterior,
-        estadoNuevo: 'asignado',
+        estadoNuevo: 'solicitado',
         motivo: motivo.trim(),
         en: ahora,
       });
@@ -145,9 +97,9 @@ export function crearReasignarViaje({ transaccion, reloj, generadorId, busEvento
       return {
         viaje: viajeActualizado,
         asignacionCerrada: { ...asignacion, hasta: ahora, motivoFin: motivo.trim() },
-        asignacionNueva: nuevaAsignacion,
+        asignacionNueva: null,
         choferAnteriorId: choferAnterior?.id ?? asignacion.choferId,
-        choferNuevoId: candidato.id,
+        choferNuevoId: null,
       };
     });
 

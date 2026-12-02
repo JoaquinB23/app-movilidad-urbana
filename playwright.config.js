@@ -57,6 +57,8 @@ export default defineConfig({
         HOST: '127.0.0.1',
         CORS_ORIGENES: WEB,
         LOG_NIVEL: 'warn',
+        // Las seis pruebas comparten IP y abren sesiones en distintos contextos.
+        RATE_LIMIT_LOGIN_MAX: '30',
         // Ofertas cortas para que el E2E de vencimiento no espere 30 s.
         WORKER_VENCIMIENTO_INTERVALO_MS: '500',
       },

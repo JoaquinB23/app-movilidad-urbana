@@ -22,6 +22,14 @@ async function entrar(page, email) {
   await page.getByTestId('login-password').fill(PASSWORD);
   await page.getByTestId('login-entrar').click();
   await expect(page.getByTestId('rol')).toBeVisible();
+  if (email.startsWith('chofer')) {
+    await page.getByTestId('mapa-chofer').click();
+  } else if (email.startsWith('pasajero1')) {
+    const mapa = page.getByTestId('mapa');
+    await mapa.click();
+    const box = await mapa.boundingBox();
+    await mapa.click({ position: { x: box.width / 2 + 30, y: box.height / 2 + 15 } });
+  }
 }
 
 // Marca la pagina: si algo la recargara, la marca desaparece.
@@ -205,5 +213,55 @@ test('busqueda continua (prendida por el admin): el viaje espera y se asigna cua
     await busqueda(0);
     await contextoPasajero.close();
     await contextoChofer.close();
+  }
+});
+
+test('el administrador edita y restablece los parámetros desde el panel', async ({ page }) => {
+  await entrar(page, 'admin1@movilidad.invalid');
+  await page.getByRole('button', { name: 'Desarrollador' }).click();
+  const campo = page.getByLabel('Vigencia de la oferta (s)');
+  await campo.fill('12');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByRole('status')).toContainText('Cambios guardados');
+  await page.reload();
+  await page.getByRole('button', { name: 'Desarrollador' }).click();
+  await expect(campo).toHaveValue('12');
+  await page.getByRole('button', { name: 'Restablecer valores predeterminados' }).click();
+  await expect(campo).toHaveValue('30');
+});
+
+test('el mismo pasajero vuelve a buscar y el segundo chofer decide si aceptar', async ({ browser, request }) => {
+  const admin = await tokenDe(request, 'admin1@movilidad.invalid');
+  const login = await request.post(API + '/auth/login', { data: { email: 'chofer2@movilidad.invalid', password: PASSWORD } });
+  const segundo = await login.json();
+  const headers = { authorization: 'Bearer ' + admin };
+  const habilitacion = API + '/admin/choferes/' + segundo.usuario.id + '/habilitacion';
+  expect((await request.patch(habilitacion, { headers, data: { habilitado: true } })).ok()).toBeTruthy();
+  const contextos = await Promise.all(Array.from({ length: 3 }, () => nuevoContexto(browser)));
+  try {
+    const [pasajero, anterior, reemplazo] = await Promise.all(contextos.map(c => c.newPage()));
+    await entrar(anterior, 'chofer1@movilidad.invalid');
+    await anterior.getByTestId('toggle-disponible').click();
+    await expect(anterior.getByTestId('envios-ubicacion')).toContainText('ubicaciones enviadas');
+    await entrar(pasajero, 'pasajero1@movilidad.invalid');
+    await pasajero.getByTestId('btn-pedir').click();
+    await anterior.getByTestId('btn-aceptar').click();
+    const estado = pasajero.getByTestId('estado-viaje');
+    await expect(estado).toHaveAttribute('data-estado', 'asignado');
+    await entrar(reemplazo, 'chofer2@movilidad.invalid');
+    await reemplazo.getByTestId('toggle-disponible').click();
+    await expect(reemplazo.getByTestId('envios-ubicacion')).toContainText('1 ubicaciones enviadas');
+    await anterior.getByText('Soltar este viaje').click();
+    await anterior.getByLabel('Motivo').fill('Falla en el vehículo');
+    await anterior.getByTestId('btn-cancelar-chofer').click();
+    await expect(reemplazo.getByTestId('btn-aceptar')).toBeVisible();
+    await expect(estado).toHaveText('Buscando chofer');
+    await expect(pasajero.getByTestId('posicion-chofer')).toHaveCount(0);
+    await reemplazo.getByTestId('btn-aceptar').click();
+    await expect(estado).toHaveAttribute('data-estado', 'asignado');
+    await pasajero.getByTestId('btn-cancelar').click();
+  } finally {
+    await Promise.all(contextos.map(c => c.close()));
+    await request.patch(habilitacion, { headers, data: { habilitado: false } });
   }
 });

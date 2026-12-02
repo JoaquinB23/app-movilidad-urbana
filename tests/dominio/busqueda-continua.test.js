@@ -79,7 +79,7 @@ test('apagada (por defecto): sin choferes el viaje pasa enseguida a sin_choferes
   const e = escenario({ tiempoBusquedaSegundos: 0 });
   const { viaje } = await e.solicitar({ pasajero: PASAJERO, origen: ORIGEN, destino: DESTINO });
   assert.equal(viaje.estado, 'sin_choferes');
-  assert.deepEqual(await e.worker.ejecutarCiclo(), { procesados: 0, apagado: true });
+  assert.deepEqual(await e.worker.ejecutarCiclo(), { procesados: 0, ofertados: 0 });
 });
 
 test('prendida: sin choferes el viaje queda buscando y se ofrece al primer chofer que aparece', async () => {

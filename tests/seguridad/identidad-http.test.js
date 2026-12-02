@@ -212,6 +212,7 @@ test('escalada de rol: un pasajero no accede a /admin/* (403)', async () => {
     ['PATCH', `/admin/choferes/${randomUUID()}/habilitacion`, { habilitado: true }],
     ['PUT', '/admin/tarifas', { bajadaBanderaCentavos: 1, precioKmCentavos: 1, precioMinutoCentavos: 1 }],
     ['GET', '/admin/parametros'],
+    ['POST', '/admin/parametros/restablecer'],
     ['PUT', '/admin/parametros', { umbral_reasignacion_s: 10 }],
   ]) {
     const res = await fetch(`${baseUrl}${ruta}`, json(metodo, tokenPasajero, body));

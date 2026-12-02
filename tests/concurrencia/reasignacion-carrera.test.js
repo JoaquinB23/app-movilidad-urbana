@@ -1,25 +1,15 @@
-// Tests de concurrencia de la VARIANTE H (reasignación por falta de reporte).
-//
-// Qué se prueba (documentado como "carrera propia de H"):
-//   1. La reasignación y el chofer que VUELVE A REPORTAR en el mismo instante:
-//      la decisión se toma dentro de la transacción (revalidación del umbral
-//      con el viaje bloqueado). Resultado: o se reasigna, o se conserva el
-//      chofer; NUNCA dos choferes asignados ni ninguno.
-//   2. Dos reasignaciones simultáneas del mismo viaje (worker + rechazo):
-//      queda exactamente UNA asignación abierta.
-//   3. Dos viajes compitiendo por UN candidato (FOR UPDATE SKIP LOCKED):
-//      el candidato termina en exactamente un viaje; el otro queda
-//      SIN_CANDIDATOS con su chofer original.
-//   4. El chofer anterior queda LIBRE (sin asignación abierta) tras reasignar.
-//
-// Corren contra PostgreSQL real (DATABASE_URL_TEST), como el resto de
-// tests de concurrencia/integración.
+// PostgreSQL real: si el reporte gana se conserva al chofer; si pierde se espera aceptación.
 
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 import { crearReasignarViaje } from '../../src/dominio/reasignacion/reasignar-viaje.js';
+import { crearAceptarOferta } from '../../src/dominio/viajes/casos-de-uso/aceptar-oferta.js';
+import { crearReintentarBusqueda } from '../../src/dominio/viajes/casos-de-uso/reintentar-busqueda.js';
+import { crearRepositorioViajesPg } from '../../src/infra/db/repo-viajes-pg.js';
+import { crearServicioGeoPostgis } from '../../src/infra/db/servicio-geo-postgis.js';
+import { crearParametrosViajes } from '../../src/infra/parametros-viajes.js';
 import { crearWorkerReasignacion } from '../../src/workers/reasignacion.js';
 import { crearGeneradorIdPg } from '../../src/infra/db/generador-id-pg.js';
 import { crearPoolPg } from '../../src/infra/db/pool-pg.js';
@@ -163,7 +153,7 @@ test('el worker reasigna un viaje cuyo chofer no reporta; el anterior queda libr
   assert.equal(resultado.reasignados, 1);
 
   const abiertas = await asignacionesAbiertas(viajeId);
-  assert.deepEqual(abiertas, [candidato]); // exactamente UNA, y es el candidato
+  assert.deepEqual(abiertas, []);
 
   // El chofer anterior NO queda ocupado: sin asignación abierta a su nombre.
   const { rows } = await consulta(
@@ -174,6 +164,17 @@ test('el worker reasigna un viaje cuyo chofer no reporta; el anterior queda libr
   const { rows: cerradas } = await consulta(
     'SELECT motivo_fin FROM asignaciones_viaje WHERE chofer_id = $1 AND hasta IS NOT NULL', [choferMudo]);
   assert.match(cerradas[0].motivo_fin, /sin_reporte_ubicacion/);
+  const deps = {
+    transaccion, reloj: crearRelojPg(), generadorId: crearGeneradorIdPg(),
+    repositorioViajes: crearRepositorioViajesPg({ consulta }), servicioGeo: crearServicioGeoPostgis({ consulta }),
+    parametrosViajes: crearParametrosViajes({ repositorioAdministracion: crearRepositorioAdministracionPg({ pool }) }),
+  };
+  const { ofertaId } = await crearReintentarBusqueda(deps)({ viajeId });
+  const oferta = await consulta('SELECT chofer_id, estado FROM ofertas_viaje WHERE id = $1', [ofertaId]);
+  assert.deepEqual(oferta.rows, [{ chofer_id: candidato, estado: 'pendiente' }]);
+  assert.deepEqual(await asignacionesAbiertas(viajeId), []);
+  await crearAceptarOferta(deps)({ ofertaId, actor: { id: candidato, rol: 'chofer' } });
+  assert.deepEqual(await asignacionesAbiertas(viajeId), [candidato]);
 });
 
 // --- 2. carrera propia de H: el chofer vuelve a reportar --------------
@@ -193,11 +194,11 @@ test('si el chofer volvió a reportar antes del lock, la revalidación aborta la
   assert.deepEqual(await asignacionesAbiertas(viajeId), [chofer]); // conserva su chofer
 });
 
-test('carrera de H: reasignación y reporte del chofer simultáneos; nunca dos choferes ni ninguno', async () => {
+test('carrera de H: reasignación y reporte del chofer simultáneos; se conserva al original o se reabre la búsqueda', async () => {
   const RONDAS = 20;
   for (let i = 0; i < RONDAS; i += 1) {
     const chofer = await crearChofer({ reportoHaceSegundos: 300 });
-    const candidato = await crearChofer({ reportoHaceSegundos: 2 });
+    await crearChofer({ reportoHaceSegundos: 2 });
     const viajeId = await crearViajeAsignado(chofer);
 
     // El worker decide reasignar y el chofer reporta EN EL MISMO instante.
@@ -207,10 +208,9 @@ test('carrera de H: reasignación y reporte del chofer simultáneos; nunca dos c
     ]);
 
     const abiertas = await asignacionesAbiertas(viajeId);
-    // Invariante central: exactamente UNA asignación abierta, siempre.
-    assert.equal(abiertas.length, 1, `ronda ${i}: quedó ${abiertas.length} asignaciones abiertas`);
+    // Si gana el reporte conserva la asignación; si gana la búsqueda, debe esperar aceptación.
     if (resultadoReasignacion.status === 'fulfilled') {
-      assert.deepEqual(abiertas, [candidato]); // se reasignó: el nuevo chofer
+      assert.deepEqual(abiertas, []);
     } else {
       assert.equal(resultadoReasignacion.reason.codigo, 'VIAJE_NO_REASIGNABLE');
       assert.deepEqual(abiertas, [chofer]); // el reporte ganó: conserva el chofer
@@ -221,7 +221,7 @@ test('carrera de H: reasignación y reporte del chofer simultáneos; nunca dos c
 
 // --- 3. dos reasignaciones simultáneas del mismo viaje ----------------
 
-test('rechazar-continuar y worker simultáneos: queda exactamente una asignación abierta', async () => {
+test('rechazar-continuar y worker simultáneos: se cierra la asignación una sola vez', async () => {
   const chofer = await crearChofer({ reportoHaceSegundos: 300 });
   await crearChofer({ reportoHaceSegundos: 2 });
   await crearChofer({ reportoHaceSegundos: 3 });
@@ -237,11 +237,11 @@ test('rechazar-continuar y worker simultáneos: queda exactamente una asignació
   const exitosos = resultados.filter((r) => r.status === 'fulfilled');
   const rechazados = resultados.filter((r) => r.status === 'rejected');
   assert.equal(exitosos.length, 1);
-  assert.deepEqual(abiertas, [exitosos[0].value.choferNuevoId]);
+  assert.deepEqual(abiertas, []);
   assert.equal(rechazados[0].reason.codigo, 'VIAJE_NO_REASIGNABLE');
-  // El estado del viaje sigue siendo asignado.
+  // El mismo viaje espera una oferta aceptada.
   const { rows } = await consulta('SELECT estado FROM viajes WHERE id = $1', [viajeId]);
-  assert.equal(rows[0].estado, 'asignado');
+  assert.equal(rows[0].estado, 'solicitado');
 });
 
 test('el reemplazo conserva el viaje ante rechazos pendientes de la asignación original', async () => {
@@ -254,14 +254,14 @@ test('el reemplazo conserva el viaje ante rechazos pendientes de la asignación 
   );
 
   // El worker confirma entre la autorización del rechazo y su transacción.
-  const reemplazo = await reasignarViaje({ viajeId, motivo: 'sin_reporte_ubicacion', exigirInactividadS: 60 });
+  await reasignarViaje({ viajeId, motivo: 'sin_reporte_ubicacion', exigirInactividadS: 60 });
   const resultados = await Promise.allSettled(Array.from({ length: 50 }, () => reasignarViaje({
     viajeId, motivo: 'rechazo_chofer: no puedo seguir', asignacionEsperadaId: asignacionOriginal.id,
   })));
 
-  assert.deepEqual(await asignacionesAbiertas(viajeId), [reemplazo.choferNuevoId]);
+  assert.deepEqual(await asignacionesAbiertas(viajeId), []);
   const { rows } = await consulta('SELECT id FROM asignaciones_viaje WHERE viaje_id = $1', [viajeId]);
-  assert.equal(rows.length, 2, 'el historial debe contener solo la asignación original y su reemplazo');
+  assert.equal(rows.length, 1, 'se conserva la asignación cerrada hasta aceptar el reemplazo');
   for (const resultado of resultados) {
     assert.equal(resultado.status, 'rejected');
     assert.equal(resultado.reason.codigo, 'VIAJE_NO_REASIGNABLE');
@@ -270,10 +270,10 @@ test('el reemplazo conserva el viaje ante rechazos pendientes de la asignación 
 
 // --- 4. SKIP LOCKED: un candidato, dos viajes --------------------------
 
-test('dos viajes compiten por un único candidato: SKIP LOCKED lo entrega a exactamente uno', async () => {
+test('dos viajes compiten por un único candidato: ninguno se asigna sin aceptación', async () => {
   const choferMudoA = await crearChofer({ disponible: false, reportoHaceSegundos: 300 });
   const choferMudoB = await crearChofer({ disponible: false, reportoHaceSegundos: 300 });
-  const candidato = await crearChofer({ reportoHaceSegundos: 2 });
+  await crearChofer({ reportoHaceSegundos: 2 });
   const viajeA = await crearViajeAsignado(choferMudoA);
   const viajeB = await crearViajeAsignado(choferMudoB);
 
@@ -283,15 +283,7 @@ test('dos viajes compiten por un único candidato: SKIP LOCKED lo entrega a exac
   ]);
 
   const exitosas = resultados.filter((r) => r.status === 'fulfilled');
-  const fallidas = resultados.filter((r) => r.status === 'rejected');
-  assert.equal(exitosas.length, 1, 'exactamente una reasignación debe conseguir al candidato');
-  assert.equal(fallidas[0].reason.codigo, 'SIN_CANDIDATOS');
-
-  // El candidato quedó asignado a UN solo viaje.
-  const { rows } = await consulta(
-    'SELECT viaje_id FROM asignaciones_viaje WHERE chofer_id = $1 AND hasta IS NULL', [candidato]);
-  assert.equal(rows.length, 1);
-  // Cada viaje conserva exactamente una asignación abierta.
-  assert.equal((await asignacionesAbiertas(viajeA)).length, 1);
-  assert.equal((await asignacionesAbiertas(viajeB)).length, 1);
+  assert.equal(exitosas.length, 2);
+  assert.deepEqual(await asignacionesAbiertas(viajeA), []);
+  assert.deepEqual(await asignacionesAbiertas(viajeB), []);
 });

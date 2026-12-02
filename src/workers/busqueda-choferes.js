@@ -3,18 +3,15 @@
 // de uso reintentarBusqueda: les ofrece el viaje al primer chofer disponible
 // o, vencido tiempo_busqueda_s, los pasa a sin_choferes.
 //
-// Con tiempo_busqueda_s = 0 (por defecto) la busqueda continua esta apagada:
-// ningun viaje queda "buscando" y el ciclo no consulta la base.
+// También recoge viajes reabiertos por reasignación cuando la espera opcional vale cero.
 
 export function crearWorkerBusqueda({
-  transaccion, reintentarBusqueda, parametrosViajes, intervaloMs = 2000, limitePorCiclo = 50, logger = console,
+  transaccion, reintentarBusqueda, intervaloMs = 2000, limitePorCiclo = 50, logger = console,
 }) {
   let timer;
   let enCurso;
 
   async function procesar() {
-    const { tiempoBusquedaSegundos } = await parametrosViajes.obtener();
-    if (!(tiempoBusquedaSegundos > 0)) return { procesados: 0, apagado: true };
     const ids = await transaccion.ejecutar((repos) => repos.viajes.detectarBuscando(limitePorCiclo));
     let ofertados = 0;
     for (const viajeId of ids) {

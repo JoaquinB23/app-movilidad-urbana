@@ -82,6 +82,14 @@ export function crearRepositorioAdministracionPg({ pool }) {
 
     // Solo actualiza claves EXISTENTES: el catálogo de parámetros lo define la
     // migración; el admin edita valores, no inventa claves (superficie cerrada).
+    async guardarParametros(valores, adminId) {
+      const { rows } = await consulta(
+        `UPDATE parametros p SET valor = entrada.value, actualizado_en = now(), actualizado_por = $2
+         FROM jsonb_each($1::jsonb) entrada WHERE p.clave = entrada.key RETURNING p.clave, p.valor`,
+        [JSON.stringify(valores), adminId]
+      );
+      return Object.fromEntries(rows.map(({ clave, valor }) => [clave, valor]));
+    },
     async guardarParametro({ clave, valor, adminId }) {
       const { rows } = await consulta(
         `UPDATE parametros

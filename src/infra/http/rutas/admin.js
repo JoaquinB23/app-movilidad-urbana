@@ -2,6 +2,7 @@
 // Incluye la gestión de los parámetros que consume la variante H (umbral de
 // reasignación) y el módulo de asignación (tiempo límite de oferta).
 
+import { parametrosIniciales } from '../../../dominio/identidad/parametros-iniciales.js';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -151,20 +152,14 @@ export function crearRutasAdmin(deps) {
   rutas.put('/admin/parametros', ...soloAdmin, async (req, res, next) => {
     try {
       const body = validar(esquemaParametros, req.body);
-      const resultado = {};
-      for (const [clave, valor] of Object.entries(body)) {
-        const guardado = await repositorioAdministracion.guardarParametro({
-          clave,
-          valor,
-          adminId: req.actor.id,
-        });
-        if (!guardado) throw new ErrorDatosInvalidos(`El parámetro '${clave}' no existe.`);
-        resultado[guardado.clave] = guardado.valor;
-      }
-      res.json(resultado);
+      res.json(await repositorioAdministracion.guardarParametros(body, req.actor.id));
     } catch (err) {
       next(err);
     }
+  });
+
+  rutas.post('/admin/parametros/restablecer', ...soloAdmin, async (req, res) => {
+    res.json(await repositorioAdministracion.guardarParametros(parametrosIniciales, req.actor.id));
   });
 
   return rutas;

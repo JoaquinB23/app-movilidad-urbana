@@ -35,6 +35,8 @@ function crearContinuacion(deps, porVencimiento) {
       const anteriores = await repos.ofertas.listarPorViaje(viaje.id);
       if (anteriores.some(o => o.estado === 'pendiente')) return { viajeId: viaje.id, estado: viaje.estado };
       const contactados = new Set(anteriores.map(o => o.choferId));
+      const historial = await repos.asignaciones.listarPorViaje(viaje.id);
+      for (const asignacion of historial) contactados.add(asignacion.choferId);
       for (const { choferId } of candidatos) {
         if (contactados.size >= parametros.maxCandidatos) break;
         if (contactados.has(choferId)) continue;

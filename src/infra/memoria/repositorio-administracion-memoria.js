@@ -3,6 +3,8 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { parametrosIniciales } from '../../dominio/identidad/parametros-iniciales.js';
+
 export function crearRepositorioAdministracionMemoria() {
   let tarifas = {
     bajadaBanderaCentavos: 150000,
@@ -11,15 +13,7 @@ export function crearRepositorioAdministracionMemoria() {
     actualizadoEn: new Date(),
   };
   const zonas = new Map();
-  const parametros = new Map([
-    ['tiempo_limite_oferta_s', 30],
-    ['umbral_reasignacion_s', 60],
-    ['radio_busqueda_m', 5000],
-    ['tarifa_minima_centavos', 200000],
-    ['distancia_maxima_m', 50000],
-    ['max_candidatos', 5],
-    ['tiempo_busqueda_s', 0],
-  ]);
+  const parametros = new Map(Object.entries(parametrosIniciales));
 
   return {
     async obtenerTarifas() {
@@ -54,6 +48,10 @@ export function crearRepositorioAdministracionMemoria() {
     },
     async obtenerParametro(clave) {
       return parametros.has(clave) ? parametros.get(clave) : null;
+    },
+    async guardarParametros(valores) {
+      for (const [clave, valor] of Object.entries(valores)) parametros.set(clave, valor);
+      return valores;
     },
     async guardarParametro({ clave, valor }) {
       if (!parametros.has(clave)) return null;

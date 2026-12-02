@@ -38,7 +38,7 @@ function validar(esquema, dato) {
 }
 
 export function crearRutasReasignacion(deps) {
-  const { autenticar, reasignarViaje, repositorioViajes, repositorioAsignaciones, obtenerRadioBusquedaM } = deps;
+  const { autenticar, reasignarViaje, repositorioViajes, repositorioAsignaciones } = deps;
   const faltantes = [
     ['autenticar', autenticar],
     ['reasignarViaje', reasignarViaje],
@@ -63,12 +63,10 @@ export function crearRutasReasignacion(deps) {
         throw new ErrorNoEncontrado('El viaje solicitado no fue encontrado.');
       }
 
-      const radioM = obtenerRadioBusquedaM ? await obtenerRadioBusquedaM() : 5000;
       const resultado = await reasignarViaje({
         viajeId: params.id,
         asignacionEsperadaId: asignacion.id,
         motivo: `rechazo_chofer: ${body.motivo}`,
-        radioBusquedaM: radioM,
       });
       res.json({
         viajeId: resultado.viaje.id,

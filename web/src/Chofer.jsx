@@ -5,9 +5,6 @@ import Mapa from './Mapa.jsx';
 import { distanciaMetros, formatearDistancia } from './geo.js';
 
 const TERMINALES = new Set(['finalizado', 'cancelado_pasajero', 'cancelado_chofer', 'sin_choferes']);
-// Posicion simulada (sin GPS real): el chofer arranca en el centro y se mueve
-// un poco en cada envio. Mientras esta disponible reporta cada 3 s.
-const BASE = { lat: -27.4514, lng: -58.9866 };
 const INTERVALO_UBICACION_MS = 3000;
 const INTERVALO_OFERTAS_MS = 2000;
 
@@ -24,9 +21,9 @@ export default function Chofer({ token }) {
   const [viaje, setViaje] = useState(null); // { id, estado, tarifaFinalCentavos }
   const [envios, setEnvios] = useState(0);
   const [error, setError] = useState(null);
-  const posicion = useRef({ ...BASE });
+  const posicion = useRef(null);
   // Copia en el estado para dibujarla en el mapa (el ref no re-renderiza).
-  const [posicionVista, setPosicionVista] = useState({ ...BASE });
+  const [posicionVista, setPosicionVista] = useState(null);
 
   async function ejecutar(accion) {
     setError(null);
@@ -39,20 +36,21 @@ export default function Chofer({ token }) {
 
   // Recupera el viaje activo (si se recargo la pagina en medio de un viaje).
   useEffect(() => {
+    pedir('/me', { token }).then(perfil => setDisponible(Boolean(perfil.chofer?.disponible)))
+      .catch(err => setError(err.message));
     pedir('/choferes/me/viajes?limite=5', { token })
       .then(({ viajes }) => {
-        const activo = viajes.find((v) => !TERMINALES.has(v.estado));
-        if (activo) setViaje({ id: activo.id, estado: activo.estado, origen: activo.origen, destino: activo.destino });
+        return Promise.all(viajes.filter(v => ['asignado', 'chofer_en_camino', 'en_curso'].includes(v.estado)).map(async v => {
+          try { return await pedir('/viajes/' + v.id, { token }); }
+          catch (err) { if (err.status === 404) return null; throw err; }
+        })).then(resultados => { const activo = resultados.find(Boolean); if (activo) setViaje(activo); });
       })
       .catch(() => {});
   }, [token]);
 
   // Reporte periodico de ubicacion mientras esta disponible.
   const enviarUbicacion = useCallback(async () => {
-    posicion.current = {
-      lat: posicion.current.lat + (Math.random() - 0.5) * 0.0004,
-      lng: posicion.current.lng + (Math.random() - 0.5) * 0.0004,
-    };
+    if (!posicion.current) return;
     await pedir('/choferes/me/ubicacion', {
       metodo: 'POST', token, cuerpo: { ...posicion.current, timestamp: new Date().toISOString() },
     });
@@ -68,7 +66,7 @@ export default function Chofer({ token }) {
   }, [disponible, enviarUbicacion]);
 
   // Consulta de ofertas vigentes (solo si esta disponible y sin viaje activo).
-  const libre = !viaje || TERMINALES.has(viaje.estado);
+  const libre = !viaje || TERMINALES.has(viaje.estado) || viaje.estado === 'reasignado';
   useEffect(() => {
     if (!disponible || !libre) {
       setOfertas([]);
@@ -93,12 +91,12 @@ export default function Chofer({ token }) {
 
   // Cambios de estado que no dispara el chofer (p. ej. el pasajero cancela).
   useEffect(() => {
-    if (!viaje?.id) return undefined;
+    if (!viaje?.id || libre) return undefined;
     return seguir(viaje.id, token, ({ tipo, datos }) => {
       if (tipo === 'snapshot' || tipo === 'estado') setViaje((v) => (v ? { ...v, estado: datos.estado } : v));
       if (tipo === 'acceso_revocado') setViaje((v) => (v ? { ...v, estado: 'reasignado' } : v));
     });
-  }, [viaje?.id, token]);
+  }, [viaje?.id, libre, token]);
 
   const cambiarDisponibilidad = () => ejecutar(async () => {
     const r = await pedir('/choferes/me/disponibilidad', { metodo: 'PUT', token, cuerpo: { disponible: !disponible } });
@@ -123,9 +121,11 @@ export default function Chofer({ token }) {
     setViaje((v) => ({ ...v, estado: r.estado, tarifaFinalCentavos: r.tarifaFinalCentavos }));
   });
 
+  const [motivo, setMotivo] = useState('');
   const cancelar = () => ejecutar(async () => {
-    const r = await pedir(`/viajes/${viaje.id}/cancelar`, { metodo: 'POST', token });
-    setViaje((v) => ({ ...v, estado: r.estado }));
+    await pedir(`/viajes/${viaje.id}/rechazar-continuar`, { metodo: 'POST', token, cuerpo: { motivo: motivo.trim() } });
+    setMotivo('');
+    setViaje(null);
   });
 
   const siguiente = viaje && SIGUIENTE[viaje.estado];
@@ -140,14 +140,14 @@ export default function Chofer({ token }) {
     <section className="columnas">
       <div className="tarjeta principal">
         <h2>Disponibilidad</h2>
-        <button data-testid="toggle-disponible" className={disponible ? 'peligro' : ''} onClick={cambiarDisponibilidad}>
+        <button data-testid="toggle-disponible" className={disponible ? 'peligro' : ''} disabled={!disponible && !posicionVista} onClick={cambiarDisponibilidad}>
           {disponible ? 'Dejar de estar disponible' : 'Estar disponible'}
         </button>
         <p className="tenue" data-testid="envios-ubicacion">
           {disponible ? `Disponible · ${envios} ubicaciones enviadas` : 'No disponible'}
         </p>
         <p className="tenue ayuda">
-          {enViaje ? indicacion : ofertas[0] ? 'A: dónde buscar al pasajero · B: dónde dejarlo.' : 'Tu posición es simulada: tocá el mapa para moverte.'}
+          {enViaje ? indicacion : ofertas[0] ? 'A: dónde buscar al pasajero · B: dónde dejarlo.' : 'Marcá tu ubicación en el mapa para recibir ofertas cercanas.'}
         </p>
         <Mapa
           testid="mapa-chofer"
@@ -166,6 +166,7 @@ export default function Chofer({ token }) {
 
       <div className="tarjeta">
         <h2>Ofertas</h2>
+        {!libre && <p className="tenue">Las próximas ofertas aparecen cuando termines este viaje.</p>}
         {libre && ofertas.length === 0 && <p className="tenue">{disponible ? 'Esperando ofertas…' : 'Ponete disponible para recibir ofertas.'}</p>}
         <ul className="lista">
           {ofertas.map((oferta) => (
@@ -198,7 +199,7 @@ export default function Chofer({ token }) {
         {viaje && (
           <>
             <p className={`estado estado-${viaje.estado}`} data-testid="estado-viaje-chofer" data-estado={viaje.estado}>
-              {viaje.estado === 'reasignado' ? 'El viaje fue reasignado a otro chofer' : ETIQUETAS_ESTADO[viaje.estado] ?? viaje.estado}
+              {viaje.estado === 'reasignado' ? 'Ya no tenés asignado este viaje' : ETIQUETAS_ESTADO[viaje.estado] ?? viaje.estado}
             </p>
             {indicacion && <p data-testid="indicacion-chofer">{indicacion}</p>}
             <div className="acciones">
@@ -206,7 +207,8 @@ export default function Chofer({ token }) {
                 <button data-testid={siguiente.testid} onClick={() => avanzar(siguiente.ruta)}>{siguiente.texto}</button>
               )}
               {(viaje.estado === 'asignado' || viaje.estado === 'chofer_en_camino') && (
-                <button data-testid="btn-cancelar-chofer" className="peligro" onClick={cancelar}>Cancelar</button>
+                <details><summary>Soltar este viaje</summary><label>Motivo<input value={motivo} maxLength={500} onChange={e => setMotivo(e.target.value)} /></label>
+                <button data-testid="btn-cancelar-chofer" disabled={motivo.trim().length < 3} className="peligro" onClick={cancelar}>Solicitar otro chofer</button></details>
               )}
             </div>
             {viaje.estado === 'finalizado' && (
