@@ -40,7 +40,7 @@ export default function Chofer({ token }) {
       .catch(err => setError(err.message));
     pedir('/choferes/me/viajes?limite=5', { token })
       .then(({ viajes }) => {
-        return Promise.all(viajes.filter(v => ['asignado', 'chofer_en_camino', 'en_curso'].includes(v.estado)).map(async v => {
+        return Promise.all(viajes.filter(v => ['solicitado', 'asignado', 'chofer_en_camino', 'en_curso'].includes(v.estado)).map(async v => {
           try { return await pedir('/viajes/' + v.id, { token }); }
           catch (err) { if (err.status === 404) return null; throw err; }
         })).then(resultados => { const activo = resultados.find(Boolean); if (activo) setViaje(activo); });
@@ -93,7 +93,7 @@ export default function Chofer({ token }) {
   useEffect(() => {
     if (!viaje?.id || libre) return undefined;
     return seguir(viaje.id, token, ({ tipo, datos }) => {
-      if (tipo === 'snapshot' || tipo === 'estado') setViaje((v) => (v ? { ...v, estado: datos.estado } : v));
+      if (tipo === 'snapshot' || tipo === 'estado' || tipo === 'buscando_reemplazo') setViaje((v) => (v ? { ...v, estado: datos.estado } : v));
       if (tipo === 'acceso_revocado') setViaje((v) => (v ? { ...v, estado: 'reasignado' } : v));
     });
   }, [viaje?.id, libre, token]);
@@ -125,14 +125,14 @@ export default function Chofer({ token }) {
   const cancelar = () => ejecutar(async () => {
     await pedir(`/viajes/${viaje.id}/rechazar-continuar`, { metodo: 'POST', token, cuerpo: { motivo: motivo.trim() } });
     setMotivo('');
-    setViaje(null);
+    setViaje(v => v?.id === viaje.id && v.estado !== 'reasignado' ? { ...v, estado: 'solicitado' } : v);
   });
 
   const siguiente = viaje && SIGUIENTE[viaje.estado];
   // En el mapa: el viaje activo o, si esta libre, la primera oferta.
   const enViaje = viaje && !libre && viaje.estado !== 'reasignado';
   const enMapa = enViaje ? viaje : ofertas[0] ?? null;
-  const indicacion = !enViaje ? null
+  const indicacion = !enViaje || viaje.estado === 'solicitado' ? null
     : viaje.estado === 'en_curso' ? 'Llevá al pasajero a B (destino).'
       : 'Buscá al pasajero en A (origen).';
 
@@ -199,7 +199,7 @@ export default function Chofer({ token }) {
         {viaje && (
           <>
             <p className={`estado estado-${viaje.estado}`} data-testid="estado-viaje-chofer" data-estado={viaje.estado}>
-              {viaje.estado === 'reasignado' ? 'Ya no tenés asignado este viaje' : ETIQUETAS_ESTADO[viaje.estado] ?? viaje.estado}
+              {viaje.estado === 'reasignado' ? 'Ya no tenés asignado este viaje' : viaje.estado === 'solicitado' ? 'Esperando que otro chofer acepte el relevo.' : ETIQUETAS_ESTADO[viaje.estado] ?? viaje.estado}
             </p>
             {indicacion && <p data-testid="indicacion-chofer">{indicacion}</p>}
             <div className="acciones">
@@ -208,7 +208,7 @@ export default function Chofer({ token }) {
               )}
               {(viaje.estado === 'asignado' || viaje.estado === 'chofer_en_camino') && (
                 <details><summary>Soltar este viaje</summary><label>Motivo<input value={motivo} maxLength={500} onChange={e => setMotivo(e.target.value)} /></label>
-                <button data-testid="btn-cancelar-chofer" disabled={motivo.trim().length < 3} className="peligro" onClick={cancelar}>Solicitar otro chofer</button></details>
+                <button data-testid="btn-cancelar-chofer" disabled={motivo.trim().length < 3} className="peligro" onClick={cancelar}>Avisar que no puedo continuar</button></details>
               )}
             </div>
             {viaje.estado === 'finalizado' && (

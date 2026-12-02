@@ -51,7 +51,7 @@ function crearContinuacion(deps, porVencimiento) {
       }
       // Nadie mas para ofrecer AHORA: si sigue dentro del tiempo de busqueda,
       // el viaje queda buscando (lo retoma el worker de busqueda).
-      if (sigueBuscando(viaje, parametros, ahora)) return { viajeId: viaje.id, estado: viaje.estado };
+      if (historial.some(a => a.hasta === null) || sigueBuscando(viaje, parametros, ahora)) return { viajeId: viaje.id, estado: viaje.estado };
       const cerrado = aplicarTransicion(viaje, 'agotar_candidatos', 'sistema', { en: ahora });
       await repos.viajes.guardar({ ...cerrado, actualizadoEn: ahora });
       await repos.viajes.registrarEvento({ viajeId: viaje.id, evento: 'agotar_candidatos', actorTipo: 'sistema',

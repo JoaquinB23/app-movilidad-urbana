@@ -153,8 +153,22 @@ test('el worker reasigna un viaje cuyo chofer no reporta; el anterior queda libr
   assert.equal(resultado.reasignados, 1);
 
   const abiertas = await asignacionesAbiertas(viajeId);
-  assert.deepEqual(abiertas, []);
+  assert.deepEqual(abiertas, [choferMudo]);
 
+  const deps = {
+    transaccion, reloj: crearRelojPg(), generadorId: crearGeneradorIdPg(),
+    repositorioViajes: crearRepositorioViajesPg({ consulta }), servicioGeo: crearServicioGeoPostgis({ consulta }),
+    parametrosViajes: crearParametrosViajes({ repositorioAdministracion: crearRepositorioAdministracionPg({ pool }) }),
+  };
+  const { ofertaId } = await crearReintentarBusqueda(deps)({ viajeId });
+  const oferta = await consulta('SELECT chofer_id, estado FROM ofertas_viaje WHERE id = $1', [ofertaId]);
+  assert.deepEqual(oferta.rows, [{ chofer_id: candidato, estado: 'pendiente' }]);
+  assert.deepEqual(await asignacionesAbiertas(viajeId), [choferMudo]);
+  const aceptaciones = await Promise.allSettled(Array.from({ length: 50 }, () =>
+    crearAceptarOferta(deps)({ ofertaId, actor: { id: candidato, rol: 'chofer' } })));
+  assert.equal(aceptaciones.filter(r => r.status === 'fulfilled').length, 1);
+  for (const r of aceptaciones.filter(r => r.status === 'rejected')) assert.equal(r.reason.codigo, 'OFERTA_NO_VIGENTE');
+  assert.deepEqual(await asignacionesAbiertas(viajeId), [candidato]);
   // El chofer anterior NO queda ocupado: sin asignación abierta a su nombre.
   const { rows } = await consulta(
     'SELECT 1 FROM asignaciones_viaje WHERE chofer_id = $1 AND hasta IS NULL', [choferMudo]);
@@ -164,17 +178,7 @@ test('el worker reasigna un viaje cuyo chofer no reporta; el anterior queda libr
   const { rows: cerradas } = await consulta(
     'SELECT motivo_fin FROM asignaciones_viaje WHERE chofer_id = $1 AND hasta IS NOT NULL', [choferMudo]);
   assert.match(cerradas[0].motivo_fin, /sin_reporte_ubicacion/);
-  const deps = {
-    transaccion, reloj: crearRelojPg(), generadorId: crearGeneradorIdPg(),
-    repositorioViajes: crearRepositorioViajesPg({ consulta }), servicioGeo: crearServicioGeoPostgis({ consulta }),
-    parametrosViajes: crearParametrosViajes({ repositorioAdministracion: crearRepositorioAdministracionPg({ pool }) }),
-  };
-  const { ofertaId } = await crearReintentarBusqueda(deps)({ viajeId });
-  const oferta = await consulta('SELECT chofer_id, estado FROM ofertas_viaje WHERE id = $1', [ofertaId]);
-  assert.deepEqual(oferta.rows, [{ chofer_id: candidato, estado: 'pendiente' }]);
-  assert.deepEqual(await asignacionesAbiertas(viajeId), []);
-  await crearAceptarOferta(deps)({ ofertaId, actor: { id: candidato, rol: 'chofer' } });
-  assert.deepEqual(await asignacionesAbiertas(viajeId), [candidato]);
+
 });
 
 // --- 2. carrera propia de H: el chofer vuelve a reportar --------------
@@ -202,15 +206,16 @@ test('carrera de H: reasignación y reporte del chofer simultáneos; se conserva
     const viajeId = await crearViajeAsignado(chofer);
 
     // El worker decide reasignar y el chofer reporta EN EL MISMO instante.
-    const [resultadoReasignacion] = await Promise.allSettled([
+    const [resultadoReasignacion, ...reportes] = await Promise.allSettled([
       reasignarViaje({ viajeId, motivo: 'sin_reporte_ubicacion: carrera', exigirInactividadS: 60 }),
-      actualizarReporte(chofer, 0),
+      ...Array.from({ length: 50 }, () => actualizarReporte(chofer, 0)),
     ]);
 
     const abiertas = await asignacionesAbiertas(viajeId);
+    for (const reporte of reportes) assert.equal(reporte.status, 'fulfilled');
     // Si gana el reporte conserva la asignación; si gana la búsqueda, debe esperar aceptación.
     if (resultadoReasignacion.status === 'fulfilled') {
-      assert.deepEqual(abiertas, []);
+      assert.deepEqual(abiertas, [chofer]);
     } else {
       assert.equal(resultadoReasignacion.reason.codigo, 'VIAJE_NO_REASIGNABLE');
       assert.deepEqual(abiertas, [chofer]); // el reporte ganó: conserva el chofer
@@ -221,7 +226,7 @@ test('carrera de H: reasignación y reporte del chofer simultáneos; se conserva
 
 // --- 3. dos reasignaciones simultáneas del mismo viaje ----------------
 
-test('rechazar-continuar y worker simultáneos: se cierra la asignación una sola vez', async () => {
+test('rechazar-continuar y worker simultáneos: se inicia una sola búsqueda de reemplazo', async () => {
   const chofer = await crearChofer({ reportoHaceSegundos: 300 });
   await crearChofer({ reportoHaceSegundos: 2 });
   await crearChofer({ reportoHaceSegundos: 3 });
@@ -237,7 +242,7 @@ test('rechazar-continuar y worker simultáneos: se cierra la asignación una sol
   const exitosos = resultados.filter((r) => r.status === 'fulfilled');
   const rechazados = resultados.filter((r) => r.status === 'rejected');
   assert.equal(exitosos.length, 1);
-  assert.deepEqual(abiertas, []);
+  assert.deepEqual(abiertas, [chofer]);
   assert.equal(rechazados[0].reason.codigo, 'VIAJE_NO_REASIGNABLE');
   // El mismo viaje espera una oferta aceptada.
   const { rows } = await consulta('SELECT estado FROM viajes WHERE id = $1', [viajeId]);
@@ -259,9 +264,9 @@ test('el reemplazo conserva el viaje ante rechazos pendientes de la asignación 
     viajeId, motivo: 'rechazo_chofer: no puedo seguir', asignacionEsperadaId: asignacionOriginal.id,
   })));
 
-  assert.deepEqual(await asignacionesAbiertas(viajeId), []);
+  assert.deepEqual(await asignacionesAbiertas(viajeId), [original]);
   const { rows } = await consulta('SELECT id FROM asignaciones_viaje WHERE viaje_id = $1', [viajeId]);
-  assert.equal(rows.length, 1, 'se conserva la asignación cerrada hasta aceptar el reemplazo');
+  assert.equal(rows.length, 1, 'se conserva la asignación abierta hasta aceptar el reemplazo');
   for (const resultado of resultados) {
     assert.equal(resultado.status, 'rejected');
     assert.equal(resultado.reason.codigo, 'VIAJE_NO_REASIGNABLE');
@@ -284,6 +289,6 @@ test('dos viajes compiten por un único candidato: ninguno se asigna sin aceptac
 
   const exitosas = resultados.filter((r) => r.status === 'fulfilled');
   assert.equal(exitosas.length, 2);
-  assert.deepEqual(await asignacionesAbiertas(viajeA), []);
-  assert.deepEqual(await asignacionesAbiertas(viajeB), []);
+  assert.deepEqual(await asignacionesAbiertas(viajeA), [choferMudoA]);
+  assert.deepEqual(await asignacionesAbiertas(viajeB), [choferMudoB]);
 });

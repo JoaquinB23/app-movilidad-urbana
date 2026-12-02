@@ -95,6 +95,17 @@ export function crearAceptarOferta({ transaccion, reloj, generadorId, busEventos
         motivoFin: null,
       };
 
+      // El bloqueo del viaje serializa el relevo con aceptación y cancelación.
+      const anterior = await repositorios.asignaciones.buscarAbiertaPorViaje(viaje.id);
+      if (anterior) {
+        const motivo = viaje.historial.findLast(e => e.evento === 'reasignar')?.motivo;
+        if (!motivo) throw new ErrorReglaViaje('VIAJE_NO_DISPONIBLE', 'El viaje ya tiene chofer.');
+        const ofertas = await repositorios.ofertas.listarPorViaje(viaje.id);
+        const previa = ofertas.find(o => o.estado === 'aceptada');
+        if (previa) await repositorios.ofertas.actualizar({ ...previa, estado: 'cancelada', respondidaEn: ahora });
+        await repositorios.asignaciones.cerrar(anterior.id, motivo, ahora);
+      }
+
       await repositorios.viajes.guardar(viajeActualizado);
       await repositorios.ofertas.actualizar(ofertaAceptada);
       await repositorios.ofertas.cancelarPendientesPorViaje(viaje.id, oferta.id, ahora);
@@ -110,10 +121,10 @@ export function crearAceptarOferta({ transaccion, reloj, generadorId, busEventos
         en: ahora,
       });
 
-      return { viaje: viajeActualizado, oferta: ofertaAceptada, asignacion };
+      return { viaje: viajeActualizado, oferta: ofertaAceptada, asignacion, esRelevo: Boolean(anterior) };
     });
     const { id, estado } = resultado.viaje;
-    busEventos?.publicar(`seguimiento:viaje:${id}`, { tipo: 'estado', datos: { viajeId: id, estado } });
+    busEventos?.publicar(`seguimiento:viaje:${id}`, { tipo: resultado.esRelevo ? 'reasignado' : 'estado', datos: { viajeId: id, estado } });
     return resultado;
   };
 }

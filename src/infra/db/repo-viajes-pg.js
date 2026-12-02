@@ -106,7 +106,7 @@ export const SQL_VIAJES_BUSCANDO = `
     AND NOT EXISTS (
       SELECT 1 FROM ofertas_viaje o WHERE o.viaje_id = v.id AND o.estado = 'pendiente'
     )
-  ORDER BY v.creado_en, v.id
+  ORDER BY v.actualizado_en, v.id
   LIMIT $1
   FOR UPDATE OF v SKIP LOCKED
 `;
@@ -154,6 +154,14 @@ export function crearRepositorioViajesPg({ consulta }) {
     },
     async buscarPorIdParaActualizar(id) {
       return buscar(id, SQL_BUSCAR_VIAJE_PARA_ACTUALIZAR);
+    },
+    async buscarPagoPendiente(pasajeroId) {
+      const { rows } = await consulta(`
+        SELECT ${COLUMNAS_RESUMEN} FROM viajes v
+        WHERE v.pasajero_id = $1 AND v.estado = 'finalizado'
+          AND NOT EXISTS (SELECT 1 FROM cobros c WHERE c.viaje_id = v.id)
+        ORDER BY v.creado_en, v.id LIMIT 1`, [pasajeroId]);
+      return rows.length ? mapearResumen(rows[0]) : null;
     },
     async listarPorPasajero(pasajeroId, limite) {
       const { rows } = await consulta(SQL_VIAJES_DE_PASAJERO, [pasajeroId, limite]);

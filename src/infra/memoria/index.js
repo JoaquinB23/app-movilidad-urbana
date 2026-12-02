@@ -20,7 +20,7 @@ const porFechaDesc = (a, b) => b.creadoEn - a.creadoEn || a.id.localeCompare(b.i
 
 // `asignaciones` (opcional): el repo de asignaciones en memoria, para resolver
 // el historial del chofer igual que el adaptador PG (por sus asignaciones).
-export function crearRepositorioViajesEnMemoria({ asignaciones = null, ofertas = null } = {}) {
+export function crearRepositorioViajesEnMemoria({ asignaciones = null, ofertas = null, cobros = null } = {}) {
   const estado = { viajes: new Map(), eventos: [] };
   return {
     estado,
@@ -30,8 +30,14 @@ export function crearRepositorioViajesEnMemoria({ asignaciones = null, ofertas =
         .filter((o) => o.estado === 'pendiente').map((o) => o.viajeId));
       return [...estado.viajes.values()]
         .filter((v) => v.estado === 'solicitado' && !conPendiente.has(v.id))
-        .sort((a, b) => a.creadoEn - b.creadoEn || a.id.localeCompare(b.id))
+        .sort((a, b) => a.actualizadoEn - b.actualizadoEn || a.id.localeCompare(b.id))
         .slice(0, limite).map((v) => v.id);
+    },
+    async buscarPagoPendiente(pasajeroId) {
+      const pagados = new Set([...(cobros?.estado.cobros.values() ?? [])].map(c => c.viajeId));
+      const pendiente = [...estado.viajes.values()].filter(v => v.pasajeroId === pasajeroId &&
+        v.estado === 'finalizado' && !pagados.has(v.id)).sort((a,b) => porFechaDesc(b,a))[0];
+      return pendiente ? resumenViaje(pendiente) : null;
     },
     async listarPorPasajero(pasajeroId, limite) {
       return [...estado.viajes.values()].filter((v) => v.pasajeroId === pasajeroId)
@@ -164,10 +170,10 @@ export function crearRepositorioAsignacionesEnMemoria({ reloj = crearRelojEnMemo
       estado.asignaciones.set(guardada.id, guardada);
       return copiar(guardada);
     },
-    async cerrar(id, motivo) {
+    async cerrar(id, motivo, hasta = reloj.ahora()) {
       const asignacion = estado.asignaciones.get(id);
       if (!asignacion || asignacion.hasta !== null) return null;
-      const cerrada = { ...asignacion, hasta: reloj.ahora(), motivoFin: motivo ?? null };
+      const cerrada = { ...asignacion, hasta, motivoFin: motivo ?? null };
       estado.asignaciones.set(id, cerrada);
       return copiar(cerrada);
     },

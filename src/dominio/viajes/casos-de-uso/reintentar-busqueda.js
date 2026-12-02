@@ -75,6 +75,11 @@ export function crearReintentarBusqueda({
         return { viajeId: viaje.id, estado: viaje.estado, ofertaId: oferta.id };
       }
 
+      if (historial.some(a => a.hasta === null)) {
+        // Cede el turno del lote a los demás pedidos mientras espera relevo.
+        await repos.viajes.guardar({ ...viaje, actualizadoEn: ahora });
+        return null;
+      }
       if (sigueBuscando(viaje, parametros, ahora)) return null;
 
       const cerrado = aplicarTransicion(viaje, 'agotar_candidatos', 'sistema', { en: ahora });

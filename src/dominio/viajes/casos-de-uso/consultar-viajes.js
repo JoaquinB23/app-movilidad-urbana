@@ -26,6 +26,10 @@ export function crearConsultasViajes({ repositorioViajes, repositorioAsignacione
 
   return {
     // Historial propio del pasajero (los ids vienen del token, nunca del cliente).
+    async pagoPendiente({ actor }) {
+      if (actor?.rol !== 'pasajero') throw new ErrorActorNoAutorizado(actor?.rol, 'pago_pendiente', 'pasajero');
+      return repositorioViajes.buscarPagoPendiente(actor.id);
+    },
     async historialPasajero({ actor, limite }) {
       if (actor?.rol !== 'pasajero') throw new ErrorActorNoAutorizado(actor?.rol, 'historial_pasajero', 'pasajero');
       return repositorioViajes.listarPorPasajero(actor.id, limiteValido(limite));
