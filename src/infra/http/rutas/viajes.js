@@ -7,7 +7,7 @@ export const estadosHttpViajes = Object.freeze({
   DATOS_INVALIDOS: 400, ACTOR_NO_AUTORIZADO: 403, VIAJE_NO_ENCONTRADO: 404,
   OFERTA_NO_ENCONTRADA: 404, OFERTA_NO_VIGENTE: 409, VIAJE_NO_DISPONIBLE: 409,
   CHOFER_OCUPADO: 409, CHOFER_NO_DISPONIBLE: 409, CONFLICTO_CONCURRENTE: 409,
-  CLAVE_REUTILIZADA: 409, VIAJE_FUERA_DE_LIMITE: 422, ERROR_PERSISTENCIA: 500,
+  PAGO_PENDIENTE: 409, CLAVE_REUTILIZADA: 409, VIAJE_FUERA_DE_LIMITE: 422, ERROR_PERSISTENCIA: 500,
   TRANSICION_INVALIDA: 409, YA_COBRADO: 409, VIAJE_NO_FINALIZADO: 409,
 });
 
@@ -122,6 +122,10 @@ export function crearRutasViajes({ autenticar, requerirRol, estimarViaje, solici
   });
 
   // --- Historiales y panel del operador -----------------------------------
+  rutas.get('/pasajeros/me/pago-pendiente', autenticar, pasajero, async (req, res) => {
+    res.json({ pendiente: await consultasViajes.pagoPendiente({ actor: req.actor }) });
+  });
+
   rutas.get('/pasajeros/me/viajes', autenticar, pasajero, async (req, res) => {
     const { limite } = validar(paginado, req.query);
     res.json({ viajes: await consultasViajes.historialPasajero({ actor: req.actor, limite }) });

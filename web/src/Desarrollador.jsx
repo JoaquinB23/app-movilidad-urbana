@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { pedir } from './api.js';
 
 const nombres = {
-  tiempo_limite_oferta_s: 'Vigencia de la oferta (s)', umbral_reasignacion_s: 'Espera sin ubicación (s)',
+  tiempo_limite_oferta_s: 'Vigencia de la oferta (s)', umbral_reasignacion_s: 'Tiempo sin ubicación antes de buscar otro chofer (segundos)',
   tiempo_busqueda_s: 'Duración de la búsqueda (s)', radio_busqueda_m: 'Radio de búsqueda (m)',
   max_candidatos: 'Máximo de candidatos', distancia_maxima_m: 'Distancia máxima del viaje (m)',
-  tarifa_minima_centavos: 'Tarifa mínima (centavos)',
+  tarifa_minima_centavos: 'Tarifa mínima (pesos)',
 };
 
 export default function Desarrollador({ token }) {
@@ -16,7 +16,7 @@ export default function Desarrollador({ token }) {
   useEffect(() => {
     let activo = true;
     pedir('/admin/parametros', { token }).then(datos => {
-      if (activo) { setValores(datos); setOriginal(datos); }
+      if (activo) { const visibles = { ...datos, tarifa_minima_centavos: datos.tarifa_minima_centavos / 100 }; setValores(visibles); setOriginal(visibles); }
     }).catch(error => { if (activo) setMensaje(error.message); });
     return () => { activo = false; };
   }, [token]);
@@ -25,11 +25,12 @@ export default function Desarrollador({ token }) {
     setMensaje('');
     try {
       const cambios = Object.fromEntries(Object.entries(valores).filter(([k,v]) => Number(v) !== original[k])
-        .map(([k,v]) => [k, Number(v)]));
+        .map(([k,v]) => [k, k === 'tarifa_minima_centavos' ? Math.round(Number(v) * 100) : Number(v)]));
       const datos = reset
         ? await pedir('/admin/parametros/restablecer', { metodo: 'POST', token })
         : await pedir('/admin/parametros', { metodo: 'PUT', token, cuerpo: cambios });
       const guardados = { ...original, ...datos };
+      if ('tarifa_minima_centavos' in datos) guardados.tarifa_minima_centavos = datos.tarifa_minima_centavos / 100;
       setOriginal(guardados); setValores(guardados);
       setMensaje(reset ? 'Valores predeterminados restablecidos.' : 'Cambios guardados.');
     } catch (err) { setMensaje(err.message); }
@@ -40,7 +41,7 @@ export default function Desarrollador({ token }) {
     {valores && <form onSubmit={e => { e.preventDefault(); guardar(false); }}>
       <fieldset className="parametros" disabled={ocupado}>
         {Object.entries(nombres).filter(([k]) => k in valores).map(([k, texto]) =>
-          <label key={k}>{texto}<input type="number" step="1" min={['tiempo_busqueda_s','tarifa_minima_centavos'].includes(k) ? 0 : 1}
+          <label key={k}>{texto}<input type="number" step={k === 'tarifa_minima_centavos' ? '0.01' : '1'} min={['tiempo_busqueda_s','tarifa_minima_centavos'].includes(k) ? 0 : 1}
             required value={valores[k]} onChange={e => setValores({ ...valores, [k]: e.target.value })} />
             {k === 'tiempo_busqueda_s' && <small className="tenue">Con 0, la búsqueda termina si no encuentra candidatos.</small>}
           </label>)}

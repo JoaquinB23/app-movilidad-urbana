@@ -47,7 +47,7 @@ function transaccionFalsa(resultado) {
 }
 const puertosBase = { reloj: { ahora: () => new Date() }, generadorId: { nuevo: () => 'id' } };
 
-test('reasignarViaje publica "reasignado" despues de confirmar, sin ids de choferes', async () => {
+test('reasignarViaje publica "buscando_reemplazo" despues de confirmar, sin ids de choferes', async () => {
   const publicados = [];
   const reasignarViaje = crearReasignarViaje({
     ...puertosBase,
@@ -59,7 +59,7 @@ test('reasignarViaje publica "reasignado" despues de confirmar, sin ids de chofe
   await reasignarViaje({ viajeId: VIAJE_ID, motivo: 'prueba' });
   assert.deepEqual(publicados, [{
     canal: CANAL,
-    evento: { tipo: 'reasignado', datos: { viajeId: VIAJE_ID, estado: 'asignado' } },
+    evento: { tipo: 'buscando_reemplazo', datos: { viajeId: VIAJE_ID, estado: 'asignado', causa: 'rechazo' } },
   }]);
 });
 

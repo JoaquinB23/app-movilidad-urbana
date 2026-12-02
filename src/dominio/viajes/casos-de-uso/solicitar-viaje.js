@@ -101,6 +101,10 @@ export function crearSolicitarViaje({
         }
       }
 
+      if (await viajes.buscarPagoPendiente(pasajero.id)) {
+        throw new ErrorReglaViaje('PAGO_PENDIENTE', 'Pagá el viaje anterior antes de pedir otro.');
+      }
+
       async function resultado(viaje, oferta) {
         if (!idempotencia) return { viaje, oferta };
         const respuesta = { id: viaje.id, estado: viaje.estado };

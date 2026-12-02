@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { crearSolicitarViaje } from '../../src/dominio/viajes/casos-de-uso/solicitar-viaje.js';
 import {
   crearEstimadorRutaEnMemoria,
+  crearRepositorioCobrosEnMemoria,
   crearGeneradorIdEnMemoria,
   crearParametrosViajesEnMemoria,
   crearRelojEnMemoria,
@@ -29,7 +30,8 @@ function escenario() {
   const reloj = crearRelojEnMemoria(new Date('2026-11-27T12:00:00.000Z'));
   const ofertas = crearRepositorioOfertasEnMemoria();
   const asignaciones = crearRepositorioAsignacionesEnMemoria({ reloj });
-  const viajes = crearRepositorioViajesEnMemoria({ asignaciones, ofertas });
+  const cobros = crearRepositorioCobrosEnMemoria();
+  const viajes = crearRepositorioViajesEnMemoria({ asignaciones, ofertas, cobros });
   const choferes = crearRepositorioChoferesEnMemoria([]);
   const servicioGeo = crearServicioGeoEnMemoria();
   servicioGeo.cargarUbicacion('chofer-1', { lat: ORIGEN.lat + 0.001, lng: ORIGEN.lng });
@@ -78,7 +80,7 @@ function escenario() {
     parametrosViajes,
     servicioGeo,
   });
-  return { solicitar, llamadasDentro, viajes, ofertas };
+  return { solicitar, llamadasDentro, viajes, ofertas, cobros };
 }
 
 test('busca candidatos y lee parametros FUERA de la transaccion, y el viaje queda ofertado al chofer cercano', async () => {
@@ -158,4 +160,16 @@ test('finalizar lee tarifa y recorrido FUERA de la transaccion y guarda la tarif
   const esperada = calcularTarifa({ distanciaMetros: 4200, duracionSegundos: 600, parametros: TARIFA }).totalCentavos;
   assert.equal(fin.estado, 'finalizado');
   assert.equal(repos.viajes.estado.viajes.get('viaje-1').tarifaFinalCentavos, esperada);
+});
+
+test('una deuda impide guardar otro viaje y generar otra oferta', async () => {
+  const e = escenario();
+  await e.viajes.guardar({ id: 'anterior', pasajeroId: PASAJERO.id, estado: 'finalizado' });
+  await assert.rejects(e.solicitar({ pasajero: PASAJERO, origen: ORIGEN, destino: DESTINO }),
+    { codigo: 'PAGO_PENDIENTE' });
+  assert.equal(e.viajes.estado.viajes.size, 1);
+  assert.equal(e.ofertas.estado.ofertas.size, 0);
+  await e.cobros.crear({ id: "pago", viajeId: "anterior", estado: "aprobado" });
+  const { viaje } = await e.solicitar({ pasajero: PASAJERO, origen: ORIGEN, destino: DESTINO });
+  assert.equal(e.viajes.estado.viajes.get(viaje.id).estado, "solicitado");
 });

@@ -1,6 +1,6 @@
 # ADR-009 · Reabrir el viaje y esperar la aceptación del reemplazo
 
-**Estado** Implementada. **Fecha** 01/12/2026. **Participantes** Solicitud del equipo de la plataforma de viajes. Pendiente de revisión por el equipo.
+**Estado** Revisada por ADR-010 en el momento del cierre de la asignación. **Fecha** 01/12/2026. **Participantes** Solicitud del equipo de la plataforma de viajes. Pendiente de revisión por el equipo.
 
 ## Contexto
 

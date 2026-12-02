@@ -134,7 +134,10 @@ export async function construirSeguimiento({ viaje, actor, repositorioUbicacione
   const autorizado = autorizarSeguimiento({ viaje, actor });
   let posicionContraparte;
 
-  if (autorizado.aQuienVe === 'chofer') {
+  const esperaRelevo = viaje.estado === 'solicitado' && Boolean(viaje.choferId);
+  if (esperaRelevo) {
+    posicionContraparte = null;
+  } else if (autorizado.aQuienVe === 'chofer') {
     const pos = await repositorioUbicaciones.obtenerActual(autorizado.contraparteId);
     posicionContraparte = pos ? { lat: pos.lat, lng: pos.lng, timestamp: pos.timestamp } : null;
   } else {
@@ -147,6 +150,7 @@ export async function construirSeguimiento({ viaje, actor, repositorioUbicacione
     viajeId: viaje.id,
     estado: viaje.estado,
     rol: autorizado.rol,
+    ...(esperaRelevo ? { esperaRelevo: true } : {}),
     posicionContraparte,
   };
 }

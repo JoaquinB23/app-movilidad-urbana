@@ -38,13 +38,13 @@ export function crearRepositorioAsignacionesPg({ consulta }) {
       );
       return mapearAsignacion(rows[0]);
     },
-    async cerrar(id, motivo) {
+    async cerrar(id, motivo, hasta = new Date()) {
       const { rows } = await consulta(
         `UPDATE asignaciones_viaje
          SET hasta = $2, motivo_fin = $3
          WHERE id = $1 AND hasta IS NULL
          RETURNING id, viaje_id, chofer_id, desde, hasta, motivo_fin`,
-        [id, new Date(), motivo ?? null]
+        [id, hasta, motivo ?? null]
       );
       return mapearAsignacion(rows[0]);
     },

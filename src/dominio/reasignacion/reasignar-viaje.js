@@ -7,8 +7,7 @@ function validarPuertos(repositorios) {
   const requeridos = {
     viajes: ['buscarPorIdParaActualizar', 'guardar', 'registrarEvento'],
     choferes: ['buscarPorIdParaActualizar'],
-    asignaciones: ['buscarAbiertaPorViaje', 'cerrar'],
-    ofertas: ['listarPorViaje', 'actualizar'],
+    asignaciones: ['buscarAbiertaPorViaje'],
     reasignacion: ['segundosSinReportar'],
   };
   for (const [nombre, metodos] of Object.entries(requeridos)) {
@@ -72,16 +71,12 @@ export function crearReasignarViaje({ transaccion, reloj, busEventos = null }) {
 
       const ahora = reloj.ahora();
 
-      await repositorios.asignaciones.cerrar(asignacion.id, motivo.trim());
-      // Liberar la oferta aceptada permite que la siguiente aceptación use el índice único.
-      const ofertas = await repositorios.ofertas.listarPorViaje(viaje.id);
-      for (const oferta of ofertas) {
-        if (oferta.estado === 'aceptada') {
-          await repositorios.ofertas.actualizar({ ...oferta, estado: 'cancelada', respondidaEn: ahora });
-        }
-      }
       const estadoAnterior = viaje.estado;
-      const viajeActualizado = { ...viaje, estado: 'solicitado', actualizadoEn: ahora };
+      const viajeActualizado = {
+        ...viaje, estado: 'solicitado', actualizadoEn: ahora,
+        historial: [...(viaje.historial ?? []), { evento: 'reasignar', actor: 'sistema',
+          desde: estadoAnterior, hacia: 'solicitado', motivo: motivo.trim(), en: ahora }],
+      };
       await repositorios.viajes.guardar(viajeActualizado);
       await repositorios.viajes.registrarEvento({
         viajeId: viaje.id,
@@ -96,7 +91,7 @@ export function crearReasignarViaje({ transaccion, reloj, busEventos = null }) {
 
       return {
         viaje: viajeActualizado,
-        asignacionCerrada: { ...asignacion, hasta: ahora, motivoFin: motivo.trim() },
+        asignacionVigente: asignacion,
         asignacionNueva: null,
         choferAnteriorId: choferAnterior?.id ?? asignacion.choferId,
         choferNuevoId: null,
@@ -104,12 +99,11 @@ export function crearReasignarViaje({ transaccion, reloj, busEventos = null }) {
     });
 
     // Se publica DESPUES del commit (igual que aceptarOferta): una reasignacion
-    // revertida nunca avisa. El evento no lleva ids de choferes: cada SSE
-    // revalida contra la base quien participa ahora, y asi el chofer anterior
-    // no se entera de quien lo reemplazo.
+    // revertida nunca avisa. La asignación cambia recién al aceptar el relevo.
     busEventos?.publicar(`seguimiento:viaje:${resultado.viaje.id}`, {
-      tipo: 'reasignado',
-      datos: { viajeId: resultado.viaje.id, estado: resultado.viaje.estado },
+      tipo: 'buscando_reemplazo',
+      datos: { viajeId: resultado.viaje.id, estado: resultado.viaje.estado,
+        causa: exigirInactividadS === null ? 'rechazo' : 'inactividad' },
     });
     return resultado;
   };
