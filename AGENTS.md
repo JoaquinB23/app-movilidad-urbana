@@ -31,7 +31,7 @@ El enunciado está en `docs/enunciado.md`. Ante cualquier duda, manda el enuncia
 
 ## 3. Archivos compartidos
 
-`src/composicion.js`, `src/servidor.js`, `package.json`, `.env.example`, `docs/api.md` y `docs/ataque.md` los tocan varias personas.
+`src/composicion.js`, `src/servidor.js`, `package.json`, `.env.example` y `docs/api.md` los tocan varias personas.
 Antes de editarlos: **mostrar el diff propuesto y esperar OK**, para coordinar con el resto del equipo.
 Editar solo la sección del propio módulo, marcada con comentarios.
 

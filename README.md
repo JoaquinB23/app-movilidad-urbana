@@ -189,14 +189,14 @@ de quien mide, no se instala en producción, y la corrección exige saltar a
 autocannon 9 (versión mayor). Se revisará al actualizar las herramientas de
 medición.
 
-## Documentación
+## Cómo recorrer la documentación
 
-- `docs/adr/`: decisiones (módulos, persistencia, autenticación, asignación,
-  reasignación, búsqueda geográfica, tarea pesada, SSE).
-- `docs/api.md`: todas las rutas, errores, eventos del SSE y tarifa estimada vs final.
-- `docs/demo.http`: colección de requests de la demo.
-- `docs/temas-exposiciones.md`: concurrencia, idempotencia y autorrecuperación, con evidencia.
-- `docs/mediciones.md`: informe de medición.
-- `docs/evidencia-recuperacion.md`: recuperación ante fallas en Compose.
-- `docs/modelo.md`: entidades, máquina de estados e invariantes.
-- `docs/ataque.md`: bitácora del ataque cruzado (se completa en la semana de ataque).
+Empezá por la [guía de temas aplicados](docs/temas-aplicados.md). Explica las decisiones del equipo siguiendo un viaje, desde el pedido hasta el cobro y la recuperación ante una falla.
+
+| Para revisar | Dónde mirar |
+|---|---|
+| Alcance, estados e invariantes | [Enunciado](docs/enunciado.md) y [modelo](docs/modelo.md) |
+| API y ejemplos para la demo | [Referencia HTTP](docs/api.md) y [colección de pedidos](docs/demo.http) |
+| Decisiones y alternativas consideradas | [Registro de decisiones](docs/adr/) |
+| Concurrencia, idempotencia y recuperación | [Pruebas y comandos de exposición](docs/temas-exposiciones.md) y [evidencia de recuperación](docs/evidencia-recuperacion.md) |
+| Rendimiento con ubicaciones y pedidos de viaje | [Mediciones, comandos y resultados](docs/mediciones.md) |

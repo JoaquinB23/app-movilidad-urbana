@@ -37,7 +37,6 @@ Grupo: **grupo 8 de la comisión de la plataforma de viajes**, 3 integrantes (Bo
 
 Nota sobre el enunciado: la portada llama "Comisión 2" a la plataforma de viajes y "Comisión 1" a proyectos por grupo, y las secciones 5 y 6 los nombran al revés. Lo relevante: nuestra comisión desarrolla la plataforma de viajes (sección 6 del enunciado) y nuestro grupo es el 8.
 
-Fase de ataque cruzado: el grupo 8 ataca al grupo 1 (variante A, precio dinámico) y es atacado por el grupo 7 (variante G, flotas y zonas). Ver sección 8.
 
 Sistema de un solo repositorio Git privado, un solo sistema. **No se pide microservicios**: la arquitectura acordada es un monolito modular con arquitectura hexagonal (ver sección 12).
 
@@ -48,19 +47,19 @@ Sistema de un solo repositorio Git privado, un solo sistema. **No se pide micros
 ### 2.1 Evaluación
 - Nota final individual: entrega grupal (sistema y requisitos) 40 %, artefactos de proceso 20 %, defensa oral individual 40 %. Se aprueba con 6 o más y la defensa requiere 6 o más por sí sola.
 - Un bloque de requisitos comunes ausente por completo limita la nota de la entrega grupal a 5. Un sistema que solo expone CRUD sin resolver los problemas de la sección 4 obtiene la nota mínima.
-- Se puede usar IA para programar; no se puede delegar el entender (defensa individual, falla introducida en el código, artefactos con decisiones y números propios, ataque cruzado en vivo).
+- Se puede usar IA para programar; no se puede delegar el entender (defensa individual, falla introducida en el código, artefactos con decisiones y números propios).
 
 Rúbrica de la entrega grupal (40 %):
 
 | Criterio | Peso | Qué se mira |
 |---|---|---|
 | Problema central del proyecto | 30 % | Resuelto, con tests, demostrado funcionando |
-| Seguridad | 20 % | Bloque 5 completo, tests de autorización por recurso, resultado de los ataques recibidos |
+| Seguridad | 20 % | Bloque 5 completo, tests de autorización por recurso |
 | Concurrencia e idempotencia | 20 % | Bloque 6: carreras identificadas, resueltas y verificadas con tests concurrentes |
 | Arquitectura y configuración | 15 % | Bloques 2 y 3: dominio aislado, puertos con doble adaptador, arranque y apagado correctos |
 | Tests, documentación y reproducibilidad | 15 % | Bloques 1, 4 y 8: la secuencia de 2.4 funciona, los tests pasan, los logs sirven |
 
-Rúbrica de artefactos de proceso (20 %): ADR con alternativas reales 30 %; informe de medición 30 %; fase de ataque cruzado 30 %; historial de Git y controles 10 %.
+Rúbrica de artefactos de proceso (20 %): ADR con alternativas reales 30 %; informe de medición 30 %; historial de Git y controles 10 %.
 
 ### 2.2 Tecnología obligatoria
 
@@ -94,20 +93,17 @@ Debe funcionar sin intervención ni preguntas, en una máquina que nunca vio el 
 - `README.md`: qué hace el sistema en cinco líneas; comandos exactos de la secuencia anterior; roles y usuarios de prueba con credenciales; índice de la carpeta `docs`.
 - `docs/adr/`: decisiones de arquitectura (sección 7).
 - `docs/mediciones.md`: informe de medición.
-- `docs/ataque.md`: bitácora de ataque y respuestas a hallazgos.
 - `docs/modelo.md`: modelo de dominio (entidades, invariantes, estados) con diagrama.
 - `docs/api.md`: OpenAPI o endpoints con códigos de respuesta y errores posibles.
 
 ### 2.6 Fuera de alcance de Programación IV
-Frontend (opcional y no suma nota ahí; para la demo alcanza una colección de requests: Bruno, Insomnia, Postman o `.http`), despliegue en nube paga (alcanza Docker Compose en una máquina accesible durante la semana de ataque), app móvil, entrenamiento de modelos de IA. (El frontend sí es obligatorio por los criterios adicionales de la sección 11.)
+Frontend (opcional y no suma nota ahí; para la demo alcanza una colección de requests: Bruno, Insomnia, Postman o `.http`), despliegue en nube paga (alcanza Docker Compose en una máquina accesible), app móvil, entrenamiento de modelos de IA. (El frontend sí es obligatorio por los criterios adicionales de la sección 11.)
 
 ### 2.7 Condiciones que desaprueban el TP, sin compensación
 1. El sistema no levanta siguiendo el README desde un clon limpio (secuencia 2.4).
 2. Hay secretos reales versionados en el repo o en su historial.
 3. Un integrante no puede explicar código que figura a su nombre en el historial de Git.
 4. Falta por completo alguno de los ocho bloques de la sección 4.
-5. No se realizó la fase de ataque cruzado (ni como atacante ni como defensor).
-6. Se incumplió alguna regla de la sección 8.3 (ataque).
 
 ### 2.8 Cronograma de controles (sin nota propia; un control salteado descuenta del 10 % de historial)
 Las semanas se cuentan desde la publicación del enunciado (23/09/2026). Las fechas exactas las publica la cátedra en el aula virtual (si difieren, vale la publicada). Estimación de fechas calendario por si no se consultaron:
@@ -117,8 +113,7 @@ Las semanas se cuentan desde la publicación del enunciado (23/09/2026). Las fec
 | 1. Diseño | 2 | ~30/09 | Repo con la cátedra como colaboradora, modelo de dominio, puertos, ADR de módulos y persistencia |
 | 2. Núcleo | 5 | ~21/10 | Flujos principales, tests de dominio sin base, auth y autorización por recurso, configuración validada |
 | 3. Problema difícil | 8 | ~11/11 | Carrera principal resuelta con test concurrente; tarea pesada en dos versiones con primera medición |
-| 4. Congelamiento | 10 | ~25/11 | Sistema desplegado, accesible y congelado; usuarios de prueba y documentación de la API publicados para el grupo atacante |
-| 5. Ataque cruzado | 11 | ~02/12 | Bitácora del atacante entregada; el defensor recibe hallazgos y corrige |
+| 4. Congelamiento | 10 | ~25/11 | Sistema desplegado, accesible y congelado; usuarios de prueba y documentación de la API publicados |
 | 6. Entrega final | 12 | ~09/12 | Correcciones con tests, informe de medición completo, todos los ADR, tag `entrega-final` |
 | 7. Defensa oral | 13 | ~16/12 | Defensa individual en grupo |
 
@@ -277,27 +272,6 @@ El historial de Git: commits de todos los integrantes distribuidos en el cuatrim
 
 ---
 
-## 7. Fase de ataque cruzado
-
-Una semana, con los sistemas congelados: cada grupo ataca el sistema de otro grupo de su comisión y después defiende el propio. Emparejamiento: grupo 1 ataca al 2, 2 al 3, etc., y el 8 ataca al 1. Nosotros (grupo 8) atacamos al grupo 1 y somos atacados por el grupo 7.
-
-Qué se busca: acceso a recursos ajenos cambiando identificadores; escalada de privilegios; inyección (SQL, prototype pollution); romper consistencia con pedidos concurrentes (asignar dos veces el mismo recurso, estados imposibles); saltear validaciones (campos no declarados, tipos inesperados, valores límite, cuerpos enormes, ids con formato raro); reutilizar o falsificar credenciales (tokens vencidos o de otro usuario, reenvío de pedidos ya procesados); degradar el servicio con una operación costosa disparada pocas veces.
-
-Reglas (de cumplimiento obligatorio; incumplir invalida la fase y es falta de conducta académica):
-1. Se ataca únicamente el entorno publicado por el defensor, con los usuarios de prueba que provee.
-2. Prohibido atacar infraestructura compartida del laboratorio, la red de la facultad o cualquier sistema fuera del entorno publicado.
-3. Prohibidos los ataques de volumen para tirar el servicio (DoS por saturación). Sí se permite demostrar que una operación costosa degrada el servicio con pocos pedidos.
-4. Prohibido acceder al repo privado del otro grupo, sus máquinas o cuentas; el trabajo es de caja negra salvo lo documentado públicamente.
-5. Prohibida la ingeniería social.
-6. Si un ataque provoca caída o pérdida de datos en el entorno del defensor, se avisa de inmediato al defensor y a la cátedra y se documenta.
-7. Todo lo encontrado se usa solo para este trabajo.
-
-Bitácora del atacante (`docs/ataque.md`, una entrada por intento, incluidos los fallidos): número y fecha; hipótesis; petición exacta (método, URL, encabezados, cuerpo; copiable y repetible); resultado esperado; resultado obtenido; veredicto (hallazgo confirmado, defensa efectiva o no concluyente); severidad (alta, media, baja con justificación); impacto.
-
-Respuesta del defensor (en el mismo archivo), por cada hallazgo confirmado: severidad acordada o discutida; causa raíz (qué decisión u olvido lo hizo posible, no alcanza con "faltaba una validación"); commit que lo corrige; test automatizado que reproduce el ataque y falla antes del arreglo y pasa después; si no se corrige, justificación del riesgo aceptado. El defensor no pierde puntos por tener vulnerabilidades sino por no corregirlas, no entender la causa o no poder explicarla. Un sistema no disponible en la semana pierde los puntos del defensor: el entorno tiene que estar arriba (Docker Compose en una máquina accesible).
-
----
-
 ## 8. Defensa oral (40 % de la nota)
 
 Individual aunque se tome en grupo, 20 a 30 minutos por grupo. El docente elige quién responde cada pregunta; no se reparten temas. Se trabaja sobre el repo entregado y el sistema corriendo en una máquina propia preparada antes. Se puede consultar el propio código y documentación; no se puede usar asistentes de IA ni buscar en internet. Cada integrante es preguntado sobre al menos un fragmento que figure a su nombre en el historial de Git. Tipos de pregunta:
@@ -309,7 +283,7 @@ Individual aunque se tome en grupo, 20 a 30 minutos por grupo. El docente elige 
 Lo que lleva el grupo: el sistema corriendo con datos de prueba, la colección de requests de la demo, los tests corriendo y el generador de carga instalado y probado, y el repo y las mediciones accesibles sin internet.
 
 ### Autoevaluación antes de entregar
-Clon en máquina limpia con la secuencia 2.4 sin tocar más que `.env`; todos los tests pasan con un comando; borrar una variable falla con mensaje claro; SIGTERM durante un pedido lento deja terminar el pedido; acceso al recurso de otro da 403/404 (con test); test concurrente de la carrera principal verifica el dato final; misma operación dos veces con la misma clave de idempotencia produce un solo efecto; tarea pesada medida en dos versiones con comandos en `docs/mediciones.md`; al menos seis ADR con alternativas descartadas; bitácora de ataque completa y hallazgos respondidos con tests; sin secretos en el repo ni el historial y `.env.example` completo; `npm audit` sin altas ni críticas (o justificadas); cada integrante puede explicar el fragmento más complicado.
+Clon en máquina limpia con la secuencia 2.4 sin tocar más que `.env`; todos los tests pasan con un comando; borrar una variable falla con mensaje claro; SIGTERM durante un pedido lento deja terminar el pedido; acceso al recurso de otro da 403/404 (con test); test concurrente de la carrera principal verifica el dato final; misma operación dos veces con la misma clave de idempotencia produce un solo efecto; tarea pesada medida en dos versiones con comandos en `docs/mediciones.md`; al menos seis ADR con alternativas descartadas; sin secretos en el repo ni el historial y `.env.example` completo; `npm audit` sin altas ni críticas (o justificadas); cada integrante puede explicar el fragmento más complicado.
 
 ### Errores frecuentes de años anteriores (evitarlos)
 Empezar por el frontend; dejar la seguridad para el final (la autorización por recurso atraviesa todos los endpoints); confundir autenticación con autorización; escribir los ADR después de las decisiones; medir una sola vez sin línea de base; creer que un solo hilo evita las condiciones de carrera; usar `number` para dinero; tener un solo integrante que entiende el proyecto; no probar el clon limpio en otra máquina hasta el día de la entrega.
@@ -431,7 +405,7 @@ Documentación: ADR de autenticación y autorización, ADR de reasignación.
 Además: **aplicación arrancable** (ver 13): composición, servidor, configuración validada, `/health`, `/ready`, SIGTERM, middleware de errores, logs JSON con AsyncLocalStorage, helmet, CORS, `/metrics`, app en Compose, scripts npm reales, seed por rol.
 
 ### Frente grupal / calidad
-CI con análisis estático, lint real, corrección de dependencias con alertas altas; frontend y Playwright; k6 y Grafana; `api.md`, `ataque.md`, ADR faltantes, mediciones con 3 corridas, `temas-exposiciones.md`; colección de requests de la demo; fase de ataque cruzado.
+CI con análisis estático, lint real, corrección de dependencias con alertas altas; frontend y Playwright; k6 y Grafana; `api.md`, ADR faltantes, mediciones con 3 corridas, `temas-exposiciones.md`; colección de requests de la demo.
 
 ---
 
@@ -449,7 +423,7 @@ CI con análisis estático, lint real, corrección de dependencias con alertas a
 
 ## 14. Entorno de desarrollo
 
-- Estructura de carpetas: `src/dominio/<modulo>/` (con `casos-de-uso/`), `src/dominio/puertos/`, `src/infra/http/` (rutas y middlewares), `src/infra/db/` (adaptadores PostgreSQL, runner de migraciones), `src/infra/externos/`, `src/infra/memoria/`, `src/infra/workers/` (o `src/workers/`), `src/config/`, `src/composicion.js`, `src/servidor.js`, `migraciones/`, `tests/{dominio,integracion,seguridad,concurrencia}/`, `docs/{adr,mediciones.md,ataque.md,modelo.md,api.md}`, `scripts/carga/`, `.github/` (workflows, `pull_request_template.md`), `frontend/`, `e2e/`.
+- Estructura de carpetas: `src/dominio/<modulo>/` (con `casos-de-uso/`), `src/dominio/puertos/`, `src/infra/http/` (rutas y middlewares), `src/infra/db/` (adaptadores PostgreSQL, runner de migraciones), `src/infra/externos/`, `src/infra/memoria/`, `src/infra/workers/` (o `src/workers/`), `src/config/`, `src/composicion.js`, `src/servidor.js`, `migraciones/`, `tests/{dominio,integracion,seguridad,concurrencia}/`, `docs/{adr,mediciones.md,modelo.md,api.md}`, `scripts/carga/`, `.github/` (workflows, `pull_request_template.md`), `frontend/`, `e2e/`.
 - Repo fuera de OneDrive (por rendimiento de `node_modules` y sincronización).
 - Node 22 (agregar `.nvmrc` con `22`). Con nvm-windows: `nvm install 22` y `nvm use 22`; después de cambiar de versión, reinstalar con `npm ci` (binarios nativos como argon2).
 - Docker Compose: `name: movilidad` (fija el nombre del proyecto para que no dependa de la carpeta), servicio `db` con imagen `postgis/postgis:16-3.4`, `container_name: movilidad-db`, volumen `movilidad-datos-postgres`, puerto del host `${DB_PUERTO_HOST}`, healthcheck con `pg_isready`.
@@ -483,7 +457,7 @@ CI con análisis estático, lint real, corrección de dependencias con alertas a
 10. **Seguridad de aplicación**: revisar helmet, CORS restringido, rate limit montado, validación estricta, middleware global de errores sin stack trace, logs JSON con `AsyncLocalStorage` e id de correlación, `/health`, `/ready` y SIGTERM.
 11. **Integridad**: revisar que `viajes_eventos` sea realmente append-only (hoy solo por comentario; se puede reforzar con un trigger), que `actualizado_en` se actualice en cada cambio de estado, y que la coherencia chofer/rol de usuario se valide en la capa de aplicación.
 12. **Migraciones desde cero**: revisar que `001`, `101` a `105`, `200` y `300` se apliquen limpias en una base vacía y en orden, sin dependencias cruzadas entre rangos.
-13. **Documentación**: revisar que el README tenga las cinco líneas, la secuencia exacta de arranque, la tabla de roles con usuarios de prueba y el índice de docs; que `docs/api.md`, `docs/modelo.md` (con diagrama de estados), `docs/mediciones.md` (hipótesis, entorno, comando exacto, tabla, conclusión) y `docs/ataque.md` tengan contenido real; que existan los ADR obligatorios (módulos, persistencia, autenticación, carrera principal, tarea pesada, uno más) y que cada uno tenga opciones consideradas, consecuencias y "qué nos haría cambiar".
+13. **Documentación**: revisar que el README tenga las cinco líneas, la secuencia exacta de arranque, la tabla de roles con usuarios de prueba y el índice de docs; que `docs/api.md`, `docs/modelo.md` (con diagrama de estados), `docs/mediciones.md` (hipótesis, entorno, comando exacto, tabla, conclusión) tengan contenido real; que existan los ADR obligatorios (módulos, persistencia, autenticación, carrera principal, tarea pesada, uno más) y que cada uno tenga opciones consideradas, consecuencias y "qué nos haría cambiar".
 14. **Proceso**: revisar que haya commits de los tres integrantes con su propia identidad, `pull_request_template.md`, `CONTRIBUTING.md`, ausencia de secretos en el historial y el tag `entrega-final` al final.
 15. **Requisitos del Backend-Jueves**: revisar si existen frontend, Playwright, workflows de CI con análisis estático, scripts k6 con resultados guardados, `/metrics`, agente de Grafana en Compose y dashboards exportados, y `docs/temas-exposiciones.md`.
 16. **Entorno**: revisar que el clon limpio funcione en otra máquina (secuencia 2.4) y que el repo no esté dentro de OneDrive.

@@ -107,8 +107,7 @@ P3 · Documentación y entrega
      de las tres exposiciones: concurrencia, idempotencia y autorrecuperación.
   B: README y clon limpio, ADR de módulos y persistencia, mediciones, dashboard
      y evidencia de recuperación de la app en Compose.
-  Ambos: coordinar desde hoy la fecha y disponibilidad para el ataque cruzado.
-     Completar la bitácora, ensayar la defensa individual y probar la entrega
+  Ambos: ensayar la defensa individual y probar la entrega
      desde cero con el README.
 
 3. ARCHIVOS COMPARTIDOS Y FORMA DE INTEGRAR
@@ -121,8 +120,8 @@ P3 · Documentación y entrega
 
   A es dueño del worker de vencimiento de ofertas. B es dueño del worker H
   de reasignación y del de retención. B los conecta desde composición.
-  A integra docs/api.md. B integra docs/mediciones.md. Para docs/ataque.md
-  elegimos un editor por sesión. En los archivos compartidos del AGENTS.md,
+  A integra docs/api.md. B integra docs/mediciones.md.
+  En los archivos compartidos del AGENTS.md,
   el editor muestra el diff propuesto y espera el OK antes de aplicarlo.
 
   Cada integrante prepara su PR con pruebas. El otro lo revisa. Antes de
