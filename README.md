@@ -1,54 +1,83 @@
-# app-movilidad-urbana
+# Movilidad urbana
 
-Plataforma de viajes urbanos en tiempo real (TP Programación IV · UTN FRRe ·
-comisión 1 · grupo 8 · variante **H: reasignación ante fallas**).
+Trabajo práctico final de Programación IV, UTN FRRe. Comisión 1, grupo 8. Variante H · Reasignación de choferes ante fallas.
 
-Un pasajero pide un viaje, el sistema busca choferes disponibles cerca, les
-ofrece el viaje y el primero que acepta lo toma; ambos siguen el estado y la
-posición en tiempo real por SSE. Si el chofer asignado deja de reportar
-ubicación o rechaza continuar, el viaje se reasigna solo.
+El pasajero marca origen y destino, consulta la tarifa estimada y pide un viaje. La API busca con PostGIS choferes habilitados y disponibles cerca del origen. Cada oferta tiene vencimiento. Cuando un chofer acepta, ambas partes siguen el recorrido y los cambios de estado en tiempo real mediante eventos enviados por el servidor (SSE). Al finalizar se calcula la tarifa final y el pasajero registra un pago simulado. Un viaje finalizado pendiente de pago impide pedir otro, incluso después de recargar la página.
 
-Stack: Node.js 22 (ESM), Express 5, PostgreSQL 16 + PostGIS 3.4 (Docker
-Compose), `node:test`.
+## 1. Preparar la máquina
 
-## Arranque desde un clon limpio
+Usá Node.js 22 actualizado (22.13 o superior de la rama 22), npm y Docker con Compose v2. En Windows, iniciá Docker Desktop con contenedores Linux. Los comandos siguientes se ejecutan desde la carpeta que contiene `package.json` y `docker-compose.yml`. La primera instalación requiere conexión para descargar imágenes y dependencias.
 
-Requisitos: Node.js 22 o superior y Docker.
+- **Desde el ZIP:** extraé el archivo completo y abrí una terminal en la carpeta del proyecto. Incluye un `.env` para una instalación local limpia.
+- **Desde GitHub:** cloná el repositorio y prepará la configuración antes de arrancar. En PowerShell:
 
-```bash
-cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
-# editar .env: DB_PASSWORD, JWT_SECRETO (32+ caracteres) y SEED_PASSWORD
+```powershell
+git clone https://github.com/JoaquinB23/app-movilidad-urbana.git
+cd app-movilidad-urbana
+Copy-Item .env.example .env
+```
+
+En Linux o macOS usá `cp .env.example .env`. En la copia, elegí `DB_PASSWORD`, una contraseña de demostración en `SEED_PASSWORD` y un `JWT_SECRETO` aleatorio de al menos 32 caracteres. Podés generar el secreto con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Usá la misma contraseña de PostgreSQL en las dos URLs de conexión. Si cambiás el puerto publicado, actualizá `DB_PUERTO_HOST`, el puerto en ambas URLs y, si corresponde, `DB_PUERTO`. Para la aplicación usá la base `movilidad` y para las pruebas `movilidad_test`.
+
+## 2. Levantar la base, la API y la web
+
+Ejecutá los comandos en este orden:
+
+```sh
 npm ci
-docker compose up -d          # PostgreSQL + PostGIS (crea también movilidad_test)
-npm run setup                 # migraciones + usuarios del seed
-npm run dev                   # API en http://localhost:3000
+npm run web:install
+docker compose --profile app up -d --build --wait
+docker compose ps
+npm run seed
+npm run web:dev
 ```
 
-`npm run setup` deja un usuario conocido por rol, todos con la contraseña de
-`SEED_PASSWORD`:
+Compose arranca PostgreSQL 16 con PostGIS y la API de Express. La API aplica las migraciones pendientes al iniciar. El seed crea o actualiza las cuentas de demostración y restablece la habilitación y disponibilidad de sus choferes. Ejecutalo al preparar la demo. Dejá la terminal de Vite abierta mientras usás la web.
 
-| Rol | Email | Nota |
+Abrí la [aplicación](http://localhost:5173). En otra pestaña podés verificar [la salud del proceso](http://localhost:3000/health) y [la disponibilidad de la API y la base](http://localhost:3000/ready). El segundo endpoint debe responder HTTP 200. Para diagnosticar un fallo de arranque usá `docker compose logs --tail=100 db api`. Con un volumen PostgreSQL existente, las credenciales del `.env` deben coincidir con las de ese volumen.
+
+## 3. Iniciar sesión y completar un viaje
+
+Abrí la web en una pestaña por rol. Cada pestaña conserva su propia sesión. Todas las cuentas del seed usan la contraseña indicada en `SEED_PASSWORD` del archivo `.env` de esa instalación.
+
+| Rol | Cuenta | Qué permite probar |
 |---|---|---|
-| pasajero | `pasajero1@movilidad.invalid` | |
-| pasajero | `pasajero2@movilidad.invalid` | para probar acceso a un viaje ajeno |
-| chofer | `chofer1@movilidad.invalid` | habilitado |
-| chofer | `chofer2@movilidad.invalid` | sin habilitar (para la demo del administrador) |
-| operador | `operador1@movilidad.invalid` | |
-| administrador | `admin1@movilidad.invalid` | |
+| Pasajero | `pasajero1@movilidad.invalid` | Estimar, pedir, seguir, cancelar y pagar un viaje propio. |
+| Chofer | `chofer1@movilidad.invalid` | Informar ubicación, recibir ofertas, aceptar y completar el recorrido. Arranca habilitado. |
+| Operador | `operador1@movilidad.invalid` | Supervisar los viajes activos. La API permite cancelar con motivo. |
+| Administrador | `admin1@movilidad.invalid` | Consultar viajes activos y editar parámetros en **Desarrollador**. La API también administra choferes, tarifas y zonas. |
+| Cuentas adicionales | `pasajero2@movilidad.invalid`, `chofer2@movilidad.invalid` | Probar aislamiento entre pasajeros y habilitación de un segundo chofer. |
 
-Frontend de pasajero y chofer (React + Vite), en otra terminal:
+1. **Chofer:** marcá tu ubicación en el mapa y pulsá **Estar disponible**. Dejá abierta esa pestaña para que siga enviando ubicación.
+2. **Pasajero:** elegí un origen cercano al chofer y un destino distinto. Pulsá **Estimar** y después **Pedir viaje**.
+3. **Chofer:** aceptá la oferta antes de su vencimiento. Pulsá **Salir en camino**, **Iniciar viaje** y **Finalizar viaje** a medida que avances. Observá los cambios en la pestaña del pasajero.
+4. **Pasajero:** comprobá la tarifa final y pulsá **Pagar**. Después del pago se habilita el siguiente pedido.
 
-```bash
-npm run web:install           # una vez
-npm run web:dev               # http://localhost:5173 (pasajero y chofer en pestañas distintas)
+## 4. Probar la reasignación ante fallas
+
+Prepará dos choferes habilitados, disponibles y cerca del origen. Para habilitar a `chofer2`, el administrador puede obtener su identificador con `GET /admin/choferes` y usar `PATCH /admin/choferes/:id/habilitacion`. El contrato HTTP se detalla en la [referencia de la API](docs/api.md).
+
+Pedí un viaje y aceptalo con el primer chofer. Antes de iniciar el recorrido, abrí **Soltar este viaje**, ingresá un motivo y pulsá **Avisar que no puedo continuar**. Para probar la otra falla, cerrá la pestaña del chofer asignado para interrumpir sus reportes. El umbral se configura en segundos desde **Administrador → Desarrollador**. El worker detecta la falta de ubicación en su siguiente ciclo y vuelve a comprobarla bajo bloqueo.
+
+El pasajero recibe un aviso y conserva el mismo pedido. La asignación anterior sigue abierta mientras se busca reemplazo. Cuando el segundo chofer acepta, una transacción cierra la asignación anterior con su motivo y abre la nueva. Si todavía no hay reemplazo, la búsqueda continúa y el pasajero puede cancelar. El panel de desarrollador también permite editar la tarifa mínima en pesos. [Decisión sobre el relevo](docs/adr/ADR-010-conservar-asignacion-hasta-el-relevo.md).
+
+## 5. Verificar y apagar
+
+Con la base de pruebas disponible, corré:
+
+```sh
+npm run lint
+npm audit --omit=dev --audit-level=high
+npm test
+npx playwright install chromium
+npm run e2e
 ```
 
-La API también corre dentro de Compose: `docker compose --profile app up -d --build`
-(aplica migraciones al arrancar y se reinicia sola; ver
-`docs/evidencia-recuperacion.md`).
+Las pruebas de integración y concurrencia usan PostgreSQL real. La suite E2E inicia sus propios servidores en los puertos 3310 y 5174 y prepara datos en `DATABASE_URL_TEST`. Ejecutá ambas suites en secuencia. Para ver el reporte del navegador usá `npx playwright show-report`.
 
-Si falta o es inválida una variable de entorno, el servidor no arranca y dice
-cuál (`src/config/index.js`).
+Para cerrar la demo, presioná Ctrl+C en la terminal del frontend y ejecutá `docker compose --profile app down`. El volumen conserva los datos. Para retomar, ejecutá `docker compose --profile app up -d --wait` y `npm run web:dev`.
+
+**Desarrollo con recarga de la API.** Con la API de Compose detenida, podés levantar solo la base mediante `docker compose up -d --wait db`, ejecutar `npm run setup` y arrancar `npm run dev`. Levantá la web en otra terminal.
 
 ## Comandos
 
@@ -114,13 +143,13 @@ con argon2id. Decisiones en `docs/adr/ADR-004-autenticacion-autorizacion.md`.
 ```
 src/dominio/      reglas de negocio y puertos (sin Express, sin pg)
 src/infra/        adaptadores: db (PostgreSQL), http (Express), memoria (tests), seguridad
-src/workers/      reasignación (variante H) y retención del historial
+src/workers/      búsqueda, vencimiento de ofertas, reasignación y retención
 src/composicion.js  único lugar que crea e inyecta adaptadores
 src/servidor.js     escucha, arranca workers y apaga de forma ordenada
 src/config/         configuración validada desde variables de entorno
 migraciones/      SQL numerado: 001 base, 1xx viajes, 2xx ubicaciones, 3xx identidad
 tests/            dominio, integracion, seguridad, concurrencia
-web/              frontend de pasajero y chofer (React + Vite)
+web/              frontend de los cuatro roles (React + Vite)
 e2e/              pruebas E2E con Playwright (dos sesiones)
 scripts/carga/    seed de carga, simulador de choferes, autocannon y mediciones
 scripts/k6/       solicitud de viajes y tiempo hasta la asignación
