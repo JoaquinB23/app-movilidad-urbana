@@ -5,6 +5,12 @@ import Mapa from './Mapa.jsx';
 import { distanciaMetros, formatearDistancia } from './geo.js';
 
 const TERMINALES = new Set(['finalizado', 'cancelado_pasajero', 'cancelado_chofer', 'sin_choferes']);
+const ESTADOS_CHOFER = {
+  ...ETIQUETAS_ESTADO,
+  solicitado: 'Esperando que otro chofer acepte el relevo.',
+  reasignado: 'Ya no tenés asignado este viaje',
+  sin_choferes: 'Terminó la búsqueda de reemplazo. Ya no tenés asignado este viaje.',
+};
 const INTERVALO_UBICACION_MS = 3000;
 const INTERVALO_OFERTAS_MS = 2000;
 
@@ -213,7 +219,7 @@ export default function Chofer({ token }) {
         {viaje && (
           <>
             <p className={`estado estado-${viaje.estado}`} data-testid="estado-viaje-chofer" data-estado={viaje.estado}>
-              {viaje.estado === 'reasignado' ? 'Ya no tenés asignado este viaje' : viaje.estado === 'solicitado' ? 'Esperando que otro chofer acepte el relevo.' : ETIQUETAS_ESTADO[viaje.estado] ?? viaje.estado}
+              {ESTADOS_CHOFER[viaje.estado] ?? viaje.estado}
             </p>
             {indicacion && <p data-testid="indicacion-chofer">{indicacion}</p>}
             <div className="acciones">
