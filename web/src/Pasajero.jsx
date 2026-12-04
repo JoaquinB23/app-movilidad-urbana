@@ -84,7 +84,9 @@ export default function Pasajero({ token }) {
         setAviso('Otro chofer aceptó tu viaje.');
         setPosicionChofer(null);
       }
-      if (tipo === 'estado' && datos.estado !== 'solicitado') setAviso('');
+      if (tipo === 'estado' && datos.estado !== 'solicitado') {
+        setAviso(datos.motivo === 'retomar' ? 'Tu chofer confirmó que puede continuar.' : '');
+      }
       if (tipo === 'posicion') setPosicionChofer({ lat: datos.lat, lng: datos.lng });
     });
   }, [viaje?.id, token]);

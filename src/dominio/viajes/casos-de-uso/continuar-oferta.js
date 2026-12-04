@@ -1,5 +1,5 @@
 import { ErrorReglaViaje } from '../errores.js';
-import { aplicarTransicion } from '../maquina-estados.js';
+import { cerrarBusqueda, ultimoRelevo, limiteRelevo } from '../../reasignacion/relevo.js';
 import { sigueBuscando } from '../busqueda.js';
 
 function crearContinuacion(deps, porVencimiento) {
@@ -36,6 +36,9 @@ function crearContinuacion(deps, porVencimiento) {
       if (anteriores.some(o => o.estado === 'pendiente')) return { viajeId: viaje.id, estado: viaje.estado };
       const contactados = new Set(anteriores.map(o => o.choferId));
       const historial = await repos.asignaciones.listarPorViaje(viaje.id);
+      const abierta = historial.find(a => a.hasta === null);
+      const limite = limiteRelevo(ultimoRelevo(viaje), parametros.tiempoBusquedaSegundos);
+      if (+ahora >= limite) return cerrarBusqueda(repos, viaje, ahora, abierta);
       for (const asignacion of historial) contactados.add(asignacion.choferId);
       for (const { choferId } of candidatos) {
         if (contactados.size >= parametros.maxCandidatos) break;
@@ -45,18 +48,16 @@ function crearContinuacion(deps, porVencimiento) {
         await repos.ofertas.crear({
           id: generadorId.nuevo(), viajeId: viaje.id, choferId, estado: 'pendiente',
           orden: anteriores.at(-1).orden + 1, creadaEn: ahora, respondidaEn: null,
-          expiraEn: new Date(+ahora + parametros.tiempoOfertaSegundos * 1000),
+          expiraEn: new Date(Math.min(limite, +ahora + parametros.tiempoOfertaSegundos * 1000)),
         });
         return { viajeId: viaje.id, estado: viaje.estado };
       }
       // Nadie mas para ofrecer AHORA: si sigue dentro del tiempo de busqueda,
       // el viaje queda buscando (lo retoma el worker de busqueda).
-      if (historial.some(a => a.hasta === null) || sigueBuscando(viaje, parametros, ahora)) return { viajeId: viaje.id, estado: viaje.estado };
-      const cerrado = aplicarTransicion(viaje, 'agotar_candidatos', 'sistema', { en: ahora });
-      await repos.viajes.guardar({ ...cerrado, actualizadoEn: ahora });
-      await repos.viajes.registrarEvento({ viajeId: viaje.id, evento: 'agotar_candidatos', actorTipo: 'sistema',
-        actorId: null, estadoAnterior: viaje.estado, estadoNuevo: cerrado.estado, motivo: null, en: ahora });
-      return { viajeId: viaje.id, estado: cerrado.estado };
+      if (abierta ? parametros.tiempoBusquedaSegundos > 0 && +ahora < limite : sigueBuscando(viaje, parametros, ahora)) {
+        return { viajeId: viaje.id, estado: viaje.estado };
+      }
+      return cerrarBusqueda(repos, viaje, ahora, abierta);
     });
     if (resultado?.estado === 'sin_choferes') {
       busEventos?.publicar('seguimiento:viaje:' + resultado.viajeId, { tipo: 'estado', datos: resultado });

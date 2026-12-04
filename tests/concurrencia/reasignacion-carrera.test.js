@@ -292,3 +292,61 @@ test('dos viajes compiten por un único candidato: ninguno se asigna sin aceptac
   assert.deepEqual(await asignacionesAbiertas(viajeA), [choferMudoA]);
   assert.deepEqual(await asignacionesAbiertas(viajeB), [choferMudoB]);
 });
+
+test('retomar por inactividad y aceptar el relevo tienen un solo ganador', async () => {
+  const { crearRetomarViaje } = await import('../../src/dominio/reasignacion/retomar-viaje.js');
+  const original = await crearChofer({ reportoHaceSegundos: 300 });
+  const reemplazo = await crearChofer({ reportoHaceSegundos: 0 });
+  const viajeId = await crearViajeAsignado(original);
+  const repositorioAdministracion = crearRepositorioAdministracionPg({ pool });
+  const deps = { transaccion, reloj: crearRelojPg(), generadorId: crearGeneradorIdPg(),
+    repositorioAdministracion, repositorioViajes: crearRepositorioViajesPg({ consulta }),
+    servicioGeo: crearServicioGeoPostgis({ consulta }), parametrosViajes: crearParametrosViajes({ repositorioAdministracion }) };
+  await reasignarViaje({ viajeId, motivo: 'sin_reporte_ubicacion: ensayo', exigirInactividadS: 60 });
+  const { ofertaId } = await crearReintentarBusqueda(deps)({ viajeId });
+  const retomar = crearRetomarViaje(deps);
+  const actor = { id: original, rol: 'chofer' };
+  await assert.rejects(retomar({ viajeId, actor }), { codigo: 'VIAJE_NO_REASIGNABLE' });
+  await actualizarReporte(original, 0);
+  const resultados = await Promise.allSettled(Array.from({ length: 50 }, (_, i) => i % 2
+    ? crearAceptarOferta(deps)({ ofertaId, actor: { id: reemplazo, rol: 'chofer' } })
+    : retomar({ viajeId, actor })));
+  const ganador = resultados.findIndex(r => r.status === 'fulfilled');
+  assert.equal(resultados.filter(r => r.status === 'fulfilled').length, 1);
+  for (const r of resultados.filter(r => r.status === 'rejected')) {
+    assert.ok(['NO_ENCONTRADO', 'VIAJE_NO_REASIGNABLE', 'OFERTA_NO_VIGENTE'].includes(r.reason.codigo));
+  }
+  assert.deepEqual(await asignacionesAbiertas(viajeId), [ganador % 2 ? reemplazo : original]);
+  assert.equal((await deps.repositorioViajes.buscarPorId(viajeId)).estado, 'asignado');
+  const oferta = await transaccion.ejecutar(r => r.ofertas.buscarPorId(ofertaId));
+  assert.equal(oferta.estado, ganador % 2 ? 'aceptada' : 'cancelada');
+});
+
+for (const espera of [0, 10]) {
+  test('el relevo cierra sin choferes y libera al original con tiempo de búsqueda ' + espera, async () => {
+    const original = await crearChofer({ reportoHaceSegundos: 300 });
+    const viajeId = await crearViajeAsignado(original);
+    await reasignarViaje({ viajeId, motivo: 'rechazo_chofer: avería' });
+    const repositorioViajes = crearRepositorioViajesPg({ consulta });
+    const inicio = (await repositorioViajes.buscarPorId(viajeId)).historial.at(-1).en;
+    let ahora = new Date(inicio);
+    const deps = { transaccion, repositorioViajes, reloj: { ahora: () => ahora }, generadorId: crearGeneradorIdPg(),
+      parametrosViajes: { obtener: async () => ({ tiempoBusquedaSegundos: espera, tiempoOfertaSegundos: 30, maxCandidatos: 5, radioBusquedaMetros: 5000 }) },
+      servicioGeo: crearServicioGeoPostgis({ consulta }) };
+    const reintentar = crearReintentarBusqueda(deps);
+    let ofertaId;
+    if (espera) {
+      await crearChofer({ reportoHaceSegundos: 0 });
+      ofertaId = (await reintentar({ viajeId })).ofertaId;
+      assert.deepEqual(await asignacionesAbiertas(viajeId), [original]);
+      ahora = new Date(+ahora + espera * 1000);
+    }
+    assert.equal((await reintentar({ viajeId })).estado, 'sin_choferes');
+    assert.deepEqual(await asignacionesAbiertas(viajeId), []);
+    assert.equal((await repositorioViajes.buscarPorId(viajeId)).estado, 'sin_choferes');
+    if (ofertaId) {
+      const oferta = await transaccion.ejecutar(r => r.ofertas.buscarPorId(ofertaId));
+      assert.equal(oferta.estado, 'cancelada');
+    }
+  });
+}

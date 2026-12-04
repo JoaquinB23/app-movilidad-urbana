@@ -3,7 +3,7 @@ import { pedir } from './api.js';
 
 const nombres = {
   tiempo_limite_oferta_s: 'Vigencia de la oferta (s)', umbral_reasignacion_s: 'Tiempo sin ubicación antes de buscar otro chofer (segundos)',
-  tiempo_busqueda_s: 'Duración de la búsqueda (s)', radio_busqueda_m: 'Radio de búsqueda (m)',
+  tiempo_busqueda_s: 'Duración de la búsqueda de chofer o reemplazo (s)', radio_busqueda_m: 'Radio de búsqueda (m)',
   max_candidatos: 'Máximo de candidatos', distancia_maxima_m: 'Distancia máxima del viaje (m)',
   tarifa_minima_centavos: 'Tarifa mínima (pesos)',
 };
@@ -43,7 +43,7 @@ export default function Desarrollador({ token }) {
         {Object.entries(nombres).filter(([k]) => k in valores).map(([k, texto]) =>
           <label key={k}>{texto}<input type="number" step={k === 'tarifa_minima_centavos' ? '0.01' : '1'} min={['tiempo_busqueda_s','tarifa_minima_centavos'].includes(k) ? 0 : 1}
             required value={valores[k]} onChange={e => setValores({ ...valores, [k]: e.target.value })} />
-            {k === 'tiempo_busqueda_s' && <small className="tenue">Con 0, la búsqueda termina si no encuentra candidatos.</small>}
+            {k === 'tiempo_busqueda_s' && <small className="tenue">Para un relevo, el plazo empieza al buscar reemplazo. Con 0 se ofrecen los candidatos disponibles y la búsqueda termina cuando se agotan.</small>}
           </label>)}
       </fieldset>
       <div className="acciones"><button disabled={ocupado || !Object.keys(original).some(k => original[k] !== Number(valores[k]))}>Guardar cambios</button>

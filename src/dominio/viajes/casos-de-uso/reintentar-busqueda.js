@@ -15,7 +15,7 @@
 // ofertas ni una oferta para un viaje cancelado.
 
 import { ErrorDatosInvalidos } from '../errores.js';
-import { aplicarTransicion } from '../maquina-estados.js';
+import { cerrarBusqueda, ultimoRelevo, limiteRelevo } from '../../reasignacion/relevo.js';
 import { sigueBuscando } from '../busqueda.js';
 
 // Se piden mas candidatos que maxCandidatos: los mas cercanos pueden ser
@@ -51,8 +51,13 @@ export function crearReintentarBusqueda({
       const viaje = await repos.viajes.buscarPorIdParaActualizar(viajeId);
       if (viaje?.estado !== 'solicitado') return null;
       const anteriores = await repos.ofertas.listarPorViaje(viaje.id);
-      if (anteriores.some((o) => o.estado === 'pendiente')) return null;
       const ahora = reloj.ahora();
+      const relevo = ultimoRelevo(viaje);
+      const limite = limiteRelevo(relevo, parametros.tiempoBusquedaSegundos);
+      if (+ahora >= limite) {
+        return cerrarBusqueda(repos, viaje, ahora, await repos.asignaciones.buscarAbiertaPorViaje(viaje.id));
+      }
+      if (anteriores.some((o) => o.estado === 'pendiente')) return null;
 
       const contactados = new Set(anteriores.map((o) => o.choferId));
       const historial = await repos.asignaciones.listarPorViaje(viaje.id);
@@ -69,26 +74,20 @@ export function crearReintentarBusqueda({
           orden: (anteriores.at(-1)?.orden ?? 0) + 1,
           creadaEn: ahora,
           respondidaEn: null,
-          expiraEn: new Date(ahora.getTime() + parametros.tiempoOfertaSegundos * 1000),
+          expiraEn: new Date(Math.min(limite, ahora.getTime() + parametros.tiempoOfertaSegundos * 1000)),
         };
         await repos.ofertas.crear(oferta);
         return { viajeId: viaje.id, estado: viaje.estado, ofertaId: oferta.id };
       }
 
-      if (historial.some(a => a.hasta === null)) {
+      const abierta = historial.find(a => a.hasta === null);
+      if (abierta && parametros.tiempoBusquedaSegundos > 0) {
         // Cede el turno del lote a los demás pedidos mientras espera relevo.
         await repos.viajes.guardar({ ...viaje, actualizadoEn: ahora });
         return null;
       }
-      if (sigueBuscando(viaje, parametros, ahora)) return null;
-
-      const cerrado = aplicarTransicion(viaje, 'agotar_candidatos', 'sistema', { en: ahora });
-      await repos.viajes.guardar({ ...cerrado, actualizadoEn: ahora });
-      await repos.viajes.registrarEvento({
-        viajeId: viaje.id, evento: 'agotar_candidatos', actorTipo: 'sistema', actorId: null,
-        estadoAnterior: viaje.estado, estadoNuevo: cerrado.estado, motivo: null, en: ahora,
-      });
-      return { viajeId: viaje.id, estado: cerrado.estado };
+      if (!abierta && sigueBuscando(viaje, parametros, ahora)) return null;
+      return cerrarBusqueda(repos, viaje, ahora, abierta);
     });
 
     if (resultado?.estado === 'sin_choferes') {

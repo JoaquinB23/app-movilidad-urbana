@@ -59,7 +59,11 @@ Prepará dos choferes habilitados, disponibles y cerca del origen. Para habilita
 
 Pedí un viaje y aceptalo con el primer chofer. Antes de iniciar el recorrido, abrí **Soltar este viaje**, ingresá un motivo y pulsá **Avisar que no puedo continuar**. Para probar la otra falla, cerrá la pestaña del chofer asignado para interrumpir sus reportes. El umbral se configura en segundos desde **Administrador → Desarrollador**. El worker detecta la falta de ubicación en su siguiente ciclo y vuelve a comprobarla bajo bloqueo.
 
-El pasajero recibe un aviso y conserva el mismo pedido. La asignación anterior sigue abierta mientras se busca reemplazo. Cuando el segundo chofer acepta, una transacción cierra la asignación anterior con su motivo y abre la nueva. Si todavía no hay reemplazo, la búsqueda continúa y el pasajero puede cancelar. El panel de desarrollador también permite editar la tarifa mínima en pesos. [Decisión sobre el relevo](docs/adr/ADR-010-conservar-asignacion-hasta-el-relevo.md).
+El pasajero recibe un aviso y conserva el mismo pedido. La asignación original sigue abierta durante la búsqueda. Si la causa fue la pérdida de ubicación, volvé a la pantalla del primer chofer, marcá su posición en el mapa y comprobá que esté disponible. Tras enviar una ubicación nueva, aparece **Puedo continuar**. Al pulsarlo, el viaje recupera el estado previo (`asignado` o `chofer_en_camino`), las ofertas pendientes se cancelan y el pasajero recibe el aviso. Si el chofer indicó expresamente que no podía continuar, el relevo sigue su curso.
+
+Si el segundo chofer acepta primero, la API cierra la asignación anterior y abre la nueva en una transacción. Las dos confirmaciones bloquean la misma fila del viaje para que haya un solo ganador. Mientras espera, el pasajero puede cancelar.
+
+En **Administrador → Desarrollador**, **Duración de la búsqueda de chofer o reemplazo (s)** controla ambos plazos. Para un reemplazo, el tiempo empieza cuando se abre el relevo. Si vence sin confirmación, el viaje termina en `sin_choferes` y el original queda libre. Con `0`, se ofrecen los candidatos disponibles y la búsqueda termina cuando se agotan. Para ensayar el botón, probá con 5 segundos de inactividad y 60 segundos de búsqueda. [Decisión sobre continuidad y vencimiento](docs/adr/ADR-011-permitir-retomar-y-limitar-la-espera-de-relevo.md).
 
 ## 5. Verificar y apagar
 
@@ -120,6 +124,7 @@ con argon2id. Decisiones en `docs/adr/ADR-004-autenticacion-autorizacion.md`.
 | `PUT /choferes/me/disponibilidad`, `POST /choferes/me/ubicacion` (rate limit por chofer) | ✖ | ✔ (habilitado) | ✖ | ✖ |
 | `GET /viajes/:id/estado`, `/seguimiento` (SSE), `/recorrido` | ✔ (dueño) | ✔ (asignado) | ✖ | ✖ |
 | `POST /viajes/:id/rechazar-continuar` (dispara la reasignación) | ✖ | ✔ (solo el asignado) | ✖ | ✖ |
+| `POST /viajes/:id/retomar` (confirma continuidad tras inactividad) | ✖ | ✔ (solo el original, con ubicación reciente y relevo pendiente) | ✖ | ✖ |
 | `GET /viajes/:id/asignaciones` (historial de choferes con motivo) | ✔ (dueño) | ✖ | ✔ | ✔ |
 | `GET /admin/choferes`, `PATCH /admin/choferes/:id/habilitacion` | ✖ | ✖ | ✖ | ✔ |
 | `GET\|PUT /admin/tarifas`, `/admin/zonas`, `/admin/parametros` | ✖ | ✖ | ✖ | ✔ |

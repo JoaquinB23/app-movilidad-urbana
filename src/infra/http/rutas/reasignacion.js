@@ -51,6 +51,11 @@ export function crearRutasReasignacion(deps) {
 
   const rutas = Router();
 
+  rutas.post('/viajes/:id/retomar', autenticar, async (req, res) => {
+    const { id } = validar(esquemaIdRuta, req.params);
+    res.json(await deps.retomarViaje({ viajeId: id, actor: req.actor }));
+  });
+
   rutas.post('/viajes/:id/rechazar-continuar', autenticar, async (req, res, next) => {
     try {
       const params = validar(esquemaIdRuta, req.params);

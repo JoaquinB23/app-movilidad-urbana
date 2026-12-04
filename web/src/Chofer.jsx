@@ -20,6 +20,8 @@ export default function Chofer({ token }) {
   const [ofertas, setOfertas] = useState([]);
   const [viaje, setViaje] = useState(null); // { id, estado, tarifaFinalCentavos }
   const [envios, setEnvios] = useState(0);
+  const [ultimoEnvio, setUltimoEnvio] = useState(0);
+  const [inicioInactividad, setInicioInactividad] = useState(null);
   const [error, setError] = useState(null);
   const posicion = useRef(null);
   // Copia en el estado para dibujarla en el mapa (el ref no re-renderiza).
@@ -51,9 +53,11 @@ export default function Chofer({ token }) {
   // Reporte periodico de ubicacion mientras esta disponible.
   const enviarUbicacion = useCallback(async () => {
     if (!posicion.current) return;
+    const timestamp = new Date();
     await pedir('/choferes/me/ubicacion', {
-      metodo: 'POST', token, cuerpo: { ...posicion.current, timestamp: new Date().toISOString() },
+      metodo: 'POST', token, cuerpo: { ...posicion.current, timestamp: timestamp.toISOString() },
     });
+    setUltimoEnvio(timestamp.getTime());
     setPosicionVista({ ...posicion.current });
     setEnvios((n) => n + 1);
   }, [token]);
@@ -67,6 +71,16 @@ export default function Chofer({ token }) {
 
   // Consulta de ofertas vigentes (solo si esta disponible y sin viaje activo).
   const libre = !viaje || TERMINALES.has(viaje.estado) || viaje.estado === 'reasignado';
+  useEffect(() => {
+    setInicioInactividad(null);
+    if (viaje?.estado !== 'solicitado') return;
+    let activo = true;
+    pedir('/viajes/' + viaje.id + '/eventos', { token }).then(({ eventos }) => {
+      const relevo = eventos.findLast(e => e.evento === 'reasignar');
+      if (activo && relevo?.motivo?.startsWith('sin_reporte_ubicacion')) setInicioInactividad(Date.parse(relevo.en));
+    }).catch(err => { if (activo) setError(err.message); });
+    return () => { activo = false; };
+  }, [viaje?.id, viaje?.estado, token]);
   useEffect(() => {
     if (!disponible || !libre) {
       setOfertas([]);
@@ -203,6 +217,9 @@ export default function Chofer({ token }) {
             </p>
             {indicacion && <p data-testid="indicacion-chofer">{indicacion}</p>}
             <div className="acciones">
+              {viaje.estado === 'solicitado' && disponible && inicioInactividad !== null && ultimoEnvio >= inicioInactividad && (
+                <button onClick={() => avanzar('retomar')}>Puedo continuar</button>
+              )}
               {siguiente && (
                 <button data-testid={siguiente.testid} onClick={() => avanzar(siguiente.ruta)}>{siguiente.texto}</button>
               )}

@@ -255,6 +255,7 @@ test('el mismo pasajero vuelve a buscar y el segundo chofer decide si aceptar', 
     await anterior.getByLabel('Motivo').fill('Falla en el vehículo');
     await anterior.getByTestId('btn-cancelar-chofer').click();
     await expect(reemplazo.getByTestId('btn-aceptar')).toBeVisible();
+    await expect(anterior.getByRole('button', { name: 'Puedo continuar' })).toHaveCount(0);
     await expect(estado).toHaveText('Buscando chofer');
     await expect(pasajero.getByTestId('posicion-chofer')).toHaveCount(0);
     await reemplazo.getByTestId('btn-aceptar').click();
@@ -263,5 +264,51 @@ test('el mismo pasajero vuelve a buscar y el segundo chofer decide si aceptar', 
   } finally {
     await Promise.all(contextos.map(c => c.close()));
     await request.patch(habilitacion, { headers, data: { habilitado: false } });
+  }
+});
+
+test('el original recupera el viaje en camino tras perder ubicación', async ({ browser, request }) => {
+  const headers = { authorization: 'Bearer ' + await tokenDe(request, 'admin1@movilidad.invalid') };
+  const url = API + '/admin/parametros';
+  const anteriores = await (await request.get(url, { headers })).json();
+  const cuenta = await tokenDe(request, 'chofer1@movilidad.invalid');
+  const disponibilidad = { headers: { authorization: 'Bearer ' + cuenta }, data: { disponible: false } };
+  expect((await request.put(API + '/choferes/me/disponibilidad', disponibilidad)).ok()).toBeTruthy();
+  const contextos = await Promise.all([nuevoContexto(browser), nuevoContexto(browser)]);
+  try {
+    expect((await request.put(url, { headers, data: { umbral_reasignacion_s: 5, tiempo_busqueda_s: 60 } })).ok()).toBeTruthy();
+    const [pasajero, chofer] = await Promise.all(contextos.map(c => c.newPage()));
+    await entrar(chofer, 'chofer1@movilidad.invalid');
+    await chofer.getByTestId('toggle-disponible').click();
+    await expect(chofer.getByTestId('envios-ubicacion')).toContainText('1 ubicaciones enviadas');
+    await entrar(pasajero, 'pasajero1@movilidad.invalid');
+    await pasajero.getByTestId('btn-pedir').click();
+    await chofer.getByTestId('btn-aceptar').click();
+    await chofer.getByTestId('btn-en-camino').click();
+    await chofer.getByTestId('toggle-disponible').click();
+    await expect(chofer.getByTestId('estado-viaje-chofer')).toHaveAttribute('data-estado', 'solicitado', { timeout: 25000 });
+    const historial = await request.get(API + '/choferes/me/viajes?limite=5', { headers: disponibilidad.headers });
+    const activo = (await historial.json()).viajes.find(v => v.estado === 'solicitado');
+    const ruta = API + '/viajes/' + activo.id + '/retomar';
+    const ajeno = await tokenDe(request, 'chofer2@movilidad.invalid');
+    const otroChofer = { headers: { authorization: 'Bearer ' + ajeno } };
+    expect((await request.post(ruta)).status()).toBe(401);
+    expect((await request.post(ruta, { headers })).status()).toBe(404);
+    const denegado = await request.post(ruta, otroChofer);
+    const inexistente = await request.post(API + '/viajes/11111111-1111-4111-8111-111111111111/retomar', otroChofer);
+    expect(denegado.status()).toBe(404);
+    expect(inexistente.status()).toBe(404);
+    expect((await denegado.json()).error.mensaje).toBe((await inexistente.json()).error.mensaje);
+    const continuar = chofer.getByRole('button', { name: 'Puedo continuar' });
+    await expect(continuar).toHaveCount(0);
+    await chofer.getByTestId('toggle-disponible').click();
+    await continuar.click();
+    await expect(pasajero.getByTestId('estado-viaje')).toHaveAttribute('data-estado', 'chofer_en_camino');
+    await expect(chofer.getByTestId('btn-iniciar')).toBeVisible();
+    await pasajero.getByTestId('btn-cancelar').click();
+  } finally {
+    await Promise.all(contextos.map(c => c.close()));
+    await request.put(url, { headers, data: { umbral_reasignacion_s: anteriores.umbral_reasignacion_s, tiempo_busqueda_s: anteriores.tiempo_busqueda_s } });
+    await request.put(API + '/choferes/me/disponibilidad', disponibilidad);
   }
 });

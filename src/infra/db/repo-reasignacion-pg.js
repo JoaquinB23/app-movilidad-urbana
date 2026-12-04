@@ -23,11 +23,12 @@ export function crearRepositorioReasignacionPg({ consulta }) {
   return {
     // Segundos desde el último reporte del chofer, o null si nunca reportó.
     // Lo usa reasignarViaje para REVALIDAR el umbral dentro de la transacción.
-    async segundosSinReportar(choferId) {
+    async segundosSinReportar(choferId, desde = null) {
       const { rows } = await consulta(
         `SELECT EXTRACT(EPOCH FROM (now() - timestamp)) AS segundos
-         FROM ubicaciones_actuales WHERE chofer_id = $1`,
-        [choferId]
+         FROM ubicaciones_actuales WHERE chofer_id = $1
+           AND ($2::timestamptz IS NULL OR timestamp >= $2)`,
+        [choferId, desde]
       );
       return rows[0] ? Number(rows[0].segundos) : null;
     },

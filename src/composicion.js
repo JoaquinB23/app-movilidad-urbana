@@ -30,6 +30,7 @@ import { crearAutenticar, requerirRol } from './infra/http/autenticacion.js';
 // --- Identidad, administracion y reasignacion (Persona C) ---
 import { crearServiciosIdentidad } from './dominio/identidad/servicios.js';
 import { crearReasignarViaje } from './dominio/reasignacion/reasignar-viaje.js';
+import { crearRetomarViaje } from './dominio/reasignacion/retomar-viaje.js';
 import { crearHasherArgon2 } from './infra/seguridad/hasher-argon2.js';
 import { crearTokensJwt } from './infra/seguridad/tokens-jwt.js';
 import { crearRepositorioUsuariosPg } from './infra/db/repo-usuarios-pg.js';
@@ -126,6 +127,7 @@ export async function componerAplicacion({ config, logger = crearLogger({ nivel:
   // Mismo bus que el SSE: tras confirmar publica `reasignado` y cada stream
   // revalida quien participa (el chofer reemplazado pierde el acceso).
   const reasignarViaje = crearReasignarViaje({ transaccion, reloj, generadorId, busEventos });
+  const retomarViaje = crearRetomarViaje({ transaccion, reloj, repositorioAdministracion, busEventos });
   const respuesta429 = (req, res) =>
     responderError(res, 429, 'DEMASIADAS_PETICIONES', 'Limite de tasa superado.');
   const rateLimitLogin = rateLimit({
@@ -288,6 +290,7 @@ export async function componerAplicacion({ config, logger = crearLogger({ nivel:
   app.use(crearRutasReasignacion({
     autenticar,
     reasignarViaje,
+    retomarViaje,
     repositorioViajes,
     repositorioAsignaciones,
     obtenerRadioBusquedaM: async () =>
